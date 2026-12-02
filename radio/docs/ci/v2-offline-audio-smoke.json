@@ -1,8 +1,8 @@
 {
   "v2_offline_audio_smoke": "FAIL",
-  "source_commit": "9fa20c18764d119a511ad1415765fd4f95f4a8e8",
-  "workflow_run_id": "37469274703",
-  "tested_at_utc": "2026-10-06T13:21:32.618Z",
+  "source_commit": "1073ec49e2f95df9f90154b10f9e6d67d87d0d1b",
+  "workflow_run_id": "46947221876",
+  "tested_at_utc": "2026-12-02T19:11:48.387Z",
   "offline_build": "offlineaudio1-20260821",
   "mobile_build": "mobile-playstats1-20260821-titlemode2-adscms2-offlineaudio3",
   "main_hook_version": "20260821-offlineaudio3",
