@@ -55,6 +55,7 @@ try {
   let lastAudioTime = -1;
   let lastSongKey = '';
   let stationarySamples = 0;
+  let identityLostSamples = 0;
 
   while (Date.now() - startedAt < SOAK_MS) {
     const sample = await driver.executeScript(`
@@ -91,8 +92,11 @@ try {
     if (sample.stageCount !== 1) failures.push(`VEC stage count became ${sample.stageCount}.`);
     if (sample.currentLayerCount > 1) failures.push(`Multiple current VEC layers detected: ${sample.currentLayerCount}.`);
     if (sample.legacyScripts?.length) failures.push(`Legacy desktop VEC script loaded: ${sample.legacyScripts.join(', ')}`);
-    if (!sample.vec?.songKey) failures.push('VEC lost song session identity.');
-    if (!sample.vec?.currentAsset && sample.vec?.status !== 'ARTWORK_INTRO') failures.push(`VEC lost current asset in state ${sample.vec?.status || 'unknown'}.`);
+    // A song change legitimately passes through LOADING_SESSION with no song key or asset.
+    // Only fail when identity stays lost across consecutive samples.
+    const identityLost = !sample.vec?.songKey || (!sample.vec?.currentAsset && sample.vec?.status !== 'ARTWORK_INTRO');
+    identityLostSamples = identityLost ? identityLostSamples + 1 : 0;
+    if (identityLostSamples >= 3) failures.push(`VEC lost song session or current asset for ${identityLostSamples} consecutive samples (state ${sample.vec?.status || 'unknown'}).`);
     if (sample.audioPaused && !sample.audioEnded) failures.push('Audio paused unexpectedly during unattended soak.');
 
     if (lastSongKey && sample.vec?.songKey === lastSongKey && sample.audioTime <= lastAudioTime + 0.01 && !sample.audioPaused && !sample.audioEnded) stationarySamples += 1;
