@@ -1,13 +1,13 @@
 {
   "desktop_v2_clean_live_health": "PASS",
-  "source_commit": "a65e0855494cc889340619221d53ead3901023b8",
-  "passed_at_utc": "2026-08-18T07:01:15.224Z",
-  "build": "desktop-clean-20260818-pool1",
+  "source_commit": "18516698e59de649228df62f22563cc2759a651c",
+  "passed_at_utc": "2026-12-02T22:09:58.330Z",
+  "build": "desktop-clean-20260905-shoprandom2-adscms10-cadenceguard3-fitguard4-fitfull5-profileoverlay1-profilequeue1-profilebridge2-playstats7-ranktooltip1-centeredtransport1-sharecurrent2-likestate2-vecstall2-frameheartbeat1-veccontinuity5-playtimeout1-shuffleall2-hotkeys4-notificationsrepair4-profilefavorites2-controls2-profilequeue4",
   "api": {
     "ok": true,
     "songKey": "freedom-street-002b-stashbox",
     "songTitle": "Freedom Street (live)",
-    "catalogCount": 80,
+    "catalogCount": 84,
     "directAssetCount": 0,
     "statuses": {
       "catalog": 200,
@@ -21,7 +21,7 @@
       "ok": true,
       "failures": [],
       "finalVecStatus": "ARTWORK_INTRO",
-      "finalSongKey": "space-jam-05d-stashbox"
+      "finalSongKey": "on-the-ropes-014b-jv1-stashbox"
     }
   ],
   "native_media_gates": [
