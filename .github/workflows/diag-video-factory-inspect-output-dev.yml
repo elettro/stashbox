@@ -1,0 +1,41 @@
+name: Inspect Video Factory validation render output (DEV)
+
+on:
+  push:
+    branches:
+      - diag/video-factory-stale-render-dev
+    paths:
+      - '.github/workflows/diag-video-factory-inspect-output-dev.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
+      ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
+      JOB_ID: 06776414-9c60-4f3d-b042-73213a3b37b5
+    steps:
+      - name: Download via signed URLs and inspect the MP4
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --fix-missing ffmpeg >/dev/null
+          for ACTION in preview download thumbnail; do
+            CODE=$(curl -sS -o /tmp/$ACTION.json -w '%{http_code}' -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}/${ACTION}")
+            echo "$ACTION signed URL: HTTP ${CODE} expires_in=$(jq -r '.expires_in_seconds // ""' /tmp/$ACTION.json)"
+          done
+          curl -sS -D /tmp/preview.headers -r 0-1023 -o /dev/null "$(jq -r .url /tmp/preview.json)"
+          grep -iE '^(HTTP|content-type|content-disposition|content-range)' /tmp/preview.headers
+          curl -sS -D /tmp/dl.headers -o /tmp/out.mp4 "$(jq -r .url /tmp/download.json)"
+          grep -iE '^(content-type|content-disposition|content-length)' /tmp/dl.headers
+          ls -l /tmp/out.mp4
+          ffprobe -v error -show_entries format=duration,size,format_name:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration -of json /tmp/out.mp4 | tee /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="video" and .width==1080 and .height==1920 and .r_frame_rate=="30/1")] | length == 1' /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="audio")] | length >= 1' /tmp/probe.json
+          echo "--- audio loudness (silence check) ---"
+          ffmpeg -hide_banner -nostats -i /tmp/out.mp4 -vn -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume'
+          echo "--- frame samples ---"
+          for T in 5 60 120; do ffmpeg -v error -ss $T -i /tmp/out.mp4 -frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG -f null - 2>&1 | grep YAVG || true; done
