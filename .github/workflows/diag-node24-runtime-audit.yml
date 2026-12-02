@@ -57,7 +57,8 @@ jobs:
           s=[x for x in d['jobs']['validate-and-deploy']['steps'] if x.get('name','').startswith('Verify stack')][0]['run']
           open('/tmp/verify.sh','w').write(s)
           "
-          sed -i 's/^  PY$/PY/' /tmp/verify.sh
+          awk '/<<.PY.$/{print; inpy=1; next} inpy && /^  PY$/{print "PY"; inpy=0; next} inpy{sub(/^  /,""); print; next} {print}' /tmp/verify.sh > /tmp/verify-fixed.sh
+          mv /tmp/verify-fixed.sh /tmp/verify.sh
           echo 0 > /tmp/social-deploy-exit
           bash -n /tmp/verify.sh
           bash /tmp/verify.sh
