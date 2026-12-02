@@ -22,10 +22,10 @@ jobs:
       - name: Check out canonical API source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install API dependencies
         working-directory: radio-api
@@ -65,7 +65,7 @@ jobs:
             --region "${AWS_REGION}" > /tmp/prod-config.json
 
           test "$(jq -r '.FunctionName' /tmp/prod-config.json)" = "stashbox-radio-api-prod-v2"
-          test "$(jq -r '.Runtime' /tmp/prod-config.json)" = "nodejs22.x"
+          test "$(jq -r '.Runtime' /tmp/prod-config.json)" = "nodejs24.x"
           test "$(jq -r '.Handler' /tmp/prod-config.json)" = "index.handler"
 
           app_env="$(jq -r '.Environment.Variables.APP_ENV // .Environment.Variables.STAGE // .Environment.Variables.NODE_ENV // .Environment.Variables.ENVIRONMENT // "prod"' /tmp/prod-config.json | tr '[:upper:]' '[:lower:]')"

@@ -512,7 +512,7 @@ Resources:
       Description: Isolated Stashbox Social Factory DEV API.
       CodeUri: ../
       Handler: index.handler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       MemorySize: 1024
@@ -736,7 +736,7 @@ Resources:
       Description: Isolated Social Factory SQS worker for approved scheduled YouTube uploads.
       CodeUri: ../
       Handler: scheduled-publish-worker.handler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       MemorySize: 1024
@@ -767,7 +767,7 @@ Resources:
       Description: Isolated Social Factory worker for asynchronous ChatGPT video imports.
       CodeUri: ../
       Handler: chatgpt-import-worker.handler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Architectures:
         - x86_64
       MemorySize: 2048

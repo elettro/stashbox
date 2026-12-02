@@ -54,7 +54,7 @@ jobs:
             --region "$AWS_REGION" > /tmp/radio-prod-auth/before.json
 
           test "$(jq -r '.FunctionName' /tmp/radio-prod-auth/before.json)" = 'stashbox-radio-api-prod-v2'
-          test "$(jq -r '.Runtime' /tmp/radio-prod-auth/before.json)" = 'nodejs22.x'
+          test "$(jq -r '.Runtime' /tmp/radio-prod-auth/before.json)" = 'nodejs24.x'
           test "$(jq -r '.Handler' /tmp/radio-prod-auth/before.json)" = 'index.handler'
           test "$(jq -r '.Environment.Variables.PGSCHEMA // "radio"' /tmp/radio-prod-auth/before.json)" = 'radio'
 
