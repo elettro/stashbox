@@ -1,6 +1,6 @@
 # Stashbox Radio Bug Index
 
-Last updated: 2026-08-24
+Last updated: 2026-12-02
 
 | ID | Title | Area | Severity | Environment | Status | Reported | Fix commit |
 |---|---|---|---|---|---|---|---|
@@ -30,6 +30,7 @@ Last updated: 2026-08-24
 | SR-BUG-0024 | Listener profile images load in DEV but fail in production | Listener Profile / Profile Media / PROD Data | High | PROD Desktop + Mobile | Closed, verified | 2026-08-23 | `54a39ea0`, `e53dfc33`, `e6fcf8ef`, `d0d93ebb`, `242cc306`, `d02c3a43` |
 | SR-BUG-0025 | Mobile Download for Offline does not persist song to device | Mobile Player / Offline Audio | High | PROD Mobile | Fixed, user verification pending | 2026-08-23 | `76d77456`, `eeef0def`, `bad12698` |
 | SR-BUG-0026 | Logged-in Likes do not populate Profile Favorites | Profile / Favorites / Like | High | PROD + DEV V2 Mobile + Desktop | Fixed, verification pending | 2026-08-24 | `cbf16b11`, `3aa815d7` |
+| SR-BUG-0029 | Shared song links show no song artwork in social previews | Player / Share / SEO | High | DEV V2 (PROD pending) | Closed | 2026-12-02 | `1073ec49`, `03d92069` |
 
 ## Open / investigating
 
@@ -53,6 +54,7 @@ Last updated: 2026-08-24
 - `SR-BUG-0020` - C share hotkey and the PROD Share click path were repaired and explicitly verified working in PROD by the user on 2026-08-22.
 - `SR-BUG-0021` - F and L Like hotkeys were repaired and explicitly verified working in PROD by the user on 2026-08-22.
 - `SR-BUG-0024` - Listener profile image upload and profile-media behavior verified working in production on both desktop and mobile on 2026-08-24.
+- `SR-BUG-0029` - Per-song share pages with Open Graph/Twitter tags (16x9 artwork) live for DEV at `/radio/dev/song/<key>/`. Closed at the user's request on 2026-12-02; Facebook fetched the page (206) but the preview image was not yet confirmed. PROD pages and PROD share buttons are a follow-up.
 
 ## Verified
 
