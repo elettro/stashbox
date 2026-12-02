@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Page not found | Stashbox</title>
+  <script>
+    // A song shared before its share page was built (pages are rebuilt hourly
+    // by .github/workflows/build-song-share-pages.yml) still opens the player.
+    (function () {
+      var match = /^\/radio\/(dev\/)?song\/([^\/]+)\/?$/i.exec(location.pathname);
+      if (!match) return;
+      var target = new URL(match[1] ? '/radio/dev/v2/' : '/radio/', location.origin);
+      new URLSearchParams(location.search).forEach(function (value, name) {
+        target.searchParams.set(name, value);
+      });
+      target.searchParams.set('song', decodeURIComponent(match[2]));
+      location.replace(target.href);
+    })();
+  </script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #050607; color: #f4f4f4; font: 16px/1.4 system-ui, sans-serif; text-align: center; }
+    a { color: #f6c945; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p><a href="/">Stashbox home</a> · <a href="/radio/">Stashbox Radio</a></p>
+  </main>
+</body>
+</html>
