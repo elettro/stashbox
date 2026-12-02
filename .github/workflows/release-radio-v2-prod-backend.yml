@@ -23,10 +23,10 @@ jobs:
       - name: Checkout canonical release source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install and validate canonical Radio API
         working-directory: radio-api
@@ -105,7 +105,7 @@ jobs:
           set -euo pipefail
           aws lambda get-function-configuration --function-name "$FUNCTION_NAME" --region "$AWS_REGION" > /tmp/prod-config.json
           test "$(jq -r '.FunctionName' /tmp/prod-config.json)" = "$FUNCTION_NAME"
-          test "$(jq -r '.Runtime' /tmp/prod-config.json)" = 'nodejs22.x'
+          test "$(jq -r '.Runtime' /tmp/prod-config.json)" = 'nodejs24.x'
           test "$(jq -r '.Handler' /tmp/prod-config.json)" = 'index.handler'
           app_env="$(jq -r '.Environment.Variables.APP_ENV // .Environment.Variables.STAGE // "prod"' /tmp/prod-config.json | tr '[:upper:]' '[:lower:]')"
           test "$app_env" = 'prod' -o "$app_env" = 'production'

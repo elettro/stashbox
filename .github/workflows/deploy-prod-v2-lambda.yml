@@ -18,10 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Validate PROD v2 deployment safety locks
         run: |
@@ -109,8 +109,8 @@ jobs:
             exit 1
           fi
 
-          if [ "${runtime}" != "nodejs22.x" ]; then
-            echo "Refusing to deploy: Lambda runtime must exactly equal nodejs22.x." >&2
+          if [ "${runtime}" != "nodejs24.x" ]; then
+            echo "Refusing to deploy: Lambda runtime must exactly equal nodejs24.x." >&2
             exit 1
           fi
 
