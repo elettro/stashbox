@@ -230,7 +230,29 @@
     return '';
   }
 
+  function renderActivePanel() {
+    const panel = document.getElementById('activeRenderPanel');
+    if (!panel) return;
+    const job = state.jobs.find(item => ACTIVE_STATUSES.has(item.status));
+    panel.hidden = !job;
+    if (!job) { panel.innerHTML = ''; return; }
+    const progress = progressFor(job);
+    const last = job.render_recipe?.runtime?.heartbeat_at || job.updated_at;
+    const age = Date.now() - new Date(last).getTime();
+    const elapsed = Math.max(0, Math.floor((Date.now() - new Date(job.started_at || job.created_at).getTime()) / 60000));
+    panel.innerHTML = `<h2>Active render: ${escapeHtml(job.song_title || job.song_key)}</h2>
+      <p>${escapeHtml(progress.message || job.status)} · ${progress.percent}%</p>
+      <progress style="width:100%;height:1.5rem" max="100" value="${progress.percent}" aria-label="Active render progress"></progress>
+      <p>Elapsed: ${elapsed} min · Last worker update: ${escapeHtml(formatDate(last))}</p>
+      ${age > 1800000 ? '<p role="alert">No recent worker update. Render may be abandoned. Check worker status or cancel.</p>' : ''}
+      <div class="vf-actions">${actionButtons(job)}</div>`;
+    panel.querySelectorAll('[data-job-action]').forEach(button => {
+      button.addEventListener('click', () => handleJobAction(button.dataset.jobId, button.dataset.jobAction));
+    });
+  }
+
   function renderHistory() {
+    renderActivePanel();
     const query = els.historySearch.value.trim().toLowerCase();
     const status = els.historyStatus.value;
     const jobs = state.jobs.filter(job => {

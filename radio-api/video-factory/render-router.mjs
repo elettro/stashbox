@@ -11,6 +11,7 @@ import {
   completeVideoFactoryJob,
   getVideoFactorySignedAsset,
   launchVideoFactoryJob,
+  reconcileStaleVideoFactoryJobs,
   updateVideoFactoryWorkerStatus
 } from './render-control.mjs';
 import { recoverStalePendingJobs } from './stale-jobs.mjs';
@@ -88,7 +89,14 @@ export async function handleAdminVideoFactoryRoute(event, dependencies = {}) {
   const action = route.action;
   const actionRoute = route.isRoute && route.resource === 'jobs' && route.jobId && action;
 
-  if (!actionRoute) return handleFoundationRoute(event, dependencies);
+  if (!actionRoute) {
+    if (route.isRoute && route.resource === 'jobs' && !route.jobId && method === 'GET') {
+      await dependencies.requireAdmin(event);
+      await ensureVideoFactoryStorage(dependencies);
+      await reconcileStaleVideoFactoryJobs(dependencies);
+    }
+    return handleFoundationRoute(event, dependencies);
+  }
   if (method === 'OPTIONS') return dependencies.response(204, {});
 
   await dependencies.requireAdmin(event);
