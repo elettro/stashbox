@@ -7,8 +7,8 @@ name: Build Song Share Pages
 # DEV:  radio/dev/song/<song_key>/  -> forwards to /radio/dev/v2/?song=<song_key>
 # PROD: radio/song/<song_key>/      -> forwards to /radio/?song=<song_key>
 #
-# The hourly schedule builds DEV only. PROD runs only when started by hand with
-# target "prod" or "both", until PROD is approved and added to SCHEDULED_TARGETS.
+# The hourly schedule builds DEV and PROD (PROD approved by Dean 2026-12-02 for
+# Elettro OS song link posts, which link to radio/song/<song_key>/).
 
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SCHEDULED_TARGETS: dev
+  SCHEDULED_TARGETS: dev prod
 
 jobs:
   build:
