@@ -1,0 +1,69 @@
+name: Audit Lambda Node.js runtimes (read-only)
+
+# Read-only. Lists Lambda functions, versions and aliases and their runtimes.
+# Makes no changes to AWS. Runs only on pushes to this diag branch.
+
+on:
+  push:
+    branches:
+      - diag/node24-runtime-audit
+    paths:
+      - '.github/workflows/diag-node24-runtime-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Identity
+        continue-on-error: true
+        run: aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output json
+
+      - name: All functions in us-east-1
+        continue-on-error: true
+        run: |
+          aws lambda list-functions --region us-east-1 --output json \
+            --query 'Functions[].{Name:FunctionName,Runtime:Runtime,Arch:Architectures[0],LastModified:LastModified,Pkg:PackageType}' \
+            | jq -r 'sort_by(.Name)[] | [.Name,(.Runtime//"-"),.Arch,.Pkg,.LastModified] | @tsv'
+
+      - name: Old Node functions in every region
+        continue-on-error: true
+        run: |
+          for r in $(aws ec2 describe-regions --query 'Regions[].RegionName' --output text 2>/dev/null || echo us-east-1); do
+            aws lambda list-functions --region "$r" --output json \
+              --query 'Functions[?Runtime!=`null`].[FunctionName,Runtime]' 2>/dev/null \
+              | jq -r --arg r "$r" '.[] | select(.[1] | test("nodejs(1[0-9]|2[0-3])")) | "\($r)\t\(.[0])\t\(.[1])"'
+          done
+          echo "(end of list)"
+
+      - name: Versions, aliases and triggers for the six migration functions
+        continue-on-error: true
+        run: |
+          for f in stashbox-radio-api-dev-v2 stashbox-radio-api-dev stashbox-social-api-dev stashbox-social-chatgpt-import-worker-dev stashbox-social-publish-worker-dev stashbox-radio-api-prod-v2; do
+            echo "=== $f"
+            aws lambda get-function-configuration --function-name "$f" --output json \
+              --query '{Runtime:Runtime,Handler:Handler,Arch:Architectures,LastModified:LastModified,State:State,LastUpdateStatus:LastUpdateStatus,Layers:Layers[].Arn,RevisionId:RevisionId}' || echo "get-function-configuration failed"
+            echo "-- versions"
+            aws lambda list-versions-by-function --function-name "$f" --output json \
+              --query 'Versions[].[Version,Runtime,LastModified]' 2>&1 | jq -r '.[]? | @tsv' || true
+            echo "-- aliases"
+            aws lambda list-aliases --function-name "$f" --output json --query 'Aliases[].[Name,FunctionVersion]' 2>&1 | head -20 || true
+            echo "-- event source mappings"
+            aws lambda list-event-source-mappings --function-name "$f" --output json --query 'EventSourceMappings[].[EventSourceArn,State]' 2>&1 | head -20 || true
+          done
+
+      - name: Stashbox / Social CloudFormation stacks
+        continue-on-error: true
+        run: |
+          aws cloudformation describe-stacks --output json \
+            --query 'Stacks[?contains(StackName, `social`) || contains(StackName, `stashbox`)].{Name:StackName,Status:StackStatus,Updated:LastUpdatedTime}' || true
