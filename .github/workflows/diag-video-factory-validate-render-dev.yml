@@ -1,0 +1,99 @@
+name: Validate Video Factory full-song render (DEV)
+
+# Starts the approved "Bee and the Flower" DEV validation render, follows it to the end,
+# then downloads the MP4 through the signed download URL and inspects it with ffprobe.
+on:
+  push:
+    branches:
+      - diag/video-factory-stale-render-dev
+    paths:
+      - '.github/workflows/diag-video-factory-validate-render-dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-factory-validate-render-dev
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
+      ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
+      JOB_ID: 06776414-9c60-4f3d-b042-73213a3b37b5
+    steps:
+      - name: Confirm no render is active and the job is a draft
+        run: |
+          set -euo pipefail
+          curl -sS --fail-with-body -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/active" | tee /tmp/active.json | jq '{active: (.active_job.id // null), reconciliation}'
+          test "$(jq -r '.active_job.id // ""' /tmp/active.json)" = ""
+          curl -sS --fail-with-body -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}" > /tmp/job.json
+          jq '{id: .job.id, status: .job.status, song: .job.song_title, artist: .job.artist, mode: .job.duration_mode, aspect: .job.aspect_ratio, w: .job.width, h: .job.height, fps: .job.fps, file: .job.output_filename}' /tmp/job.json
+          test "$(jq -r '.job.status' /tmp/job.json)" = "draft"
+
+      - name: Launch render
+        run: |
+          set -euo pipefail
+          curl -sS -X POST -H "x-admin-token: ${ADMIN_TOKEN}" -H 'Content-Type: application/json' -d '{}' \
+            "${API_BASE}/admin/video-factory/jobs/${JOB_ID}/render" -w '\nHTTP %{http_code}\n' | tee /tmp/launch.txt
+          grep -q 'HTTP 202' /tmp/launch.txt
+
+      - name: Verify a second launch is refused while this render is active
+        run: |
+          set -euo pipefail
+          OTHER=$(curl -sS -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs" \
+            | jq -r --arg j "$JOB_ID" '[.jobs[] | select(.status=="draft" and .id != $j)][0].id // ""')
+          echo "Other draft: ${OTHER}"
+          if [ -n "$OTHER" ]; then
+            CODE=$(curl -sS -o /tmp/second.json -w '%{http_code}' -X POST -H "x-admin-token: ${ADMIN_TOKEN}" -H 'Content-Type: application/json' -d '{}' \
+              "${API_BASE}/admin/video-factory/jobs/${OTHER}/render")
+            cat /tmp/second.json; echo; echo "HTTP ${CODE}"
+            test "$CODE" = "409"
+          fi
+
+      - name: Follow render to completion
+        run: |
+          set -uo pipefail
+          START=$(date +%s); LAST=""
+          while true; do
+            BODY=$(curl -sS --max-time 30 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}" || echo '{}')
+            LINE=$(printf '%s' "$BODY" | jq -r '.job | "\(.status) | \(.render_recipe.runtime.progress_percent // 0)% | \(.render_recipe.runtime.stage // "") | \(.render_recipe.runtime.status_message // "") | heartbeat \(.render_recipe.runtime.heartbeat_at // "-")"' 2>/dev/null || echo "fetch failed")
+            if [ "$LINE" != "$LAST" ]; then echo "$(date -u +%H:%M:%S) +$(( $(date +%s) - START ))s  $LINE"; LAST="$LINE"; fi
+            STATUS=$(printf '%s' "$BODY" | jq -r '.job.status // ""' 2>/dev/null)
+            case "$STATUS" in
+              completed) printf '%s' "$BODY" > /tmp/final.json; break;;
+              failed|cancelled) printf '%s' "$BODY" | jq '.job | {status, error_message, runtime: .render_recipe.runtime}'; exit 1;;
+            esac
+            [ $(( $(date +%s) - START )) -gt 6600 ] && { echo "Timed out waiting"; exit 1; }
+            sleep 20
+          done
+          jq '.job | {status, started_at, completed_at, output_url, thumbnail_url, outputs: [.outputs[]? | {id, s3_key, file_size_bytes, duration_seconds, width, height}], runtime: .render_recipe.runtime}' /tmp/final.json
+
+      - name: Check lock released
+        run: |
+          set -euo pipefail
+          curl -sS -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/active" | jq '{active: (.active_job.id // null)}'
+
+      - name: Download via signed URLs and inspect the MP4
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          for ACTION in preview download thumbnail; do
+            CODE=$(curl -sS -o /tmp/$ACTION.json -w '%{http_code}' -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}/${ACTION}")
+            echo "$ACTION signed URL: HTTP ${CODE} expires_in=$(jq -r '.expires_in_seconds // ""' /tmp/$ACTION.json)"
+          done
+          curl -sS -D /tmp/preview.headers -r 0-1023 -o /dev/null "$(jq -r .url /tmp/preview.json)"
+          grep -iE '^(HTTP|content-type|content-disposition|content-range)' /tmp/preview.headers
+          curl -sS -D /tmp/dl.headers -o /tmp/out.mp4 "$(jq -r .url /tmp/download.json)"
+          grep -iE '^(content-type|content-disposition|content-length)' /tmp/dl.headers
+          ls -l /tmp/out.mp4
+          ffprobe -v error -show_entries format=duration,size,format_name:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration -of json /tmp/out.mp4 | tee /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="video" and .width==1080 and .height==1920 and .r_frame_rate=="30/1")] | length == 1' /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="audio")] | length >= 1' /tmp/probe.json
+          echo "--- audio loudness (silence check) ---"
+          ffmpeg -hide_banner -nostats -i /tmp/out.mp4 -vn -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume'
+          echo "--- frame samples ---"
+          for T in 5 60 120; do ffmpeg -v error -ss $T -i /tmp/out.mp4 -frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG -f null - 2>&1 | grep YAVG || true; done
