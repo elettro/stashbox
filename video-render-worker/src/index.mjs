@@ -13,6 +13,7 @@ import {
 } from './ffmpeg.mjs';
 import { buildRenderTimeline } from './timeline.mjs';
 import { refreshTimelineArtwork, selectRenderArtwork } from './artwork-selection.mjs';
+import { createHeartbeat, heartbeatIntervalMs, isStopWorkerError, readEcsTaskArn } from './heartbeat.mjs';
 
 function requiredEnv(name) {
   const value = String(process.env[name] || '').trim();
@@ -78,7 +79,28 @@ async function apiRequest(apiBase, adminToken, pathname, options = {}) {
   return body;
 }
 
+// Last state sent to the API; the heartbeat re-sends it while long steps run.
+const tracker = {
+  status: 'preparing',
+  progress: 0,
+  message: '',
+  stage: 'starting',
+  extra: {}
+};
+
 async function reportStatus(context, status, progressPercent, statusMessage, extra = {}) {
+  const { render_recipe: renderRecipe, ...trackedExtra } = extra;
+  tracker.status = status;
+  tracker.progress = progressPercent;
+  tracker.message = statusMessage;
+  tracker.stage = stringValue(trackedExtra.stage) || status;
+  tracker.extra = { ...tracker.extra, ...trackedExtra };
+  delete tracker.extra.stage;
+  delete tracker.extra.error_message;
+  return sendStatus(context, renderRecipe ? { render_recipe: renderRecipe } : {}, trackedExtra);
+}
+
+async function sendStatus(context, recipePart = {}, extra = {}) {
   return apiRequest(
     context.apiBase,
     context.adminToken,
@@ -86,10 +108,15 @@ async function reportStatus(context, status, progressPercent, statusMessage, ext
     {
       method: 'POST',
       body: {
-        status,
-        progress_percent: progressPercent,
-        status_message: statusMessage,
-        ...extra
+        ...tracker.extra,
+        ...extra,
+        status: tracker.status,
+        progress_percent: tracker.progress,
+        status_message: tracker.message,
+        stage: tracker.stage,
+        attempt_id: context.attemptId || undefined,
+        task_arn: context.taskArn || undefined,
+        ...recipePart
       }
     }
   );
@@ -192,8 +219,23 @@ async function main() {
     adminToken: requiredEnv('ADMIN_TOKEN'),
     outputBucket: requiredEnv('VIDEO_FACTORY_OUTPUT_BUCKET'),
     outputPrefix: stringValue(process.env.VIDEO_FACTORY_OUTPUT_PREFIX) || 'video-factory',
-    region: stringValue(process.env.AWS_REGION) || 'us-east-1'
+    region: stringValue(process.env.AWS_REGION) || 'us-east-1',
+    attemptId: stringValue(process.env.VIDEO_FACTORY_ATTEMPT_ID),
+    taskArn: await readEcsTaskArn(process.env)
   };
+  console.log('[Video Factory Worker] Starting', {
+    jobId: context.jobId,
+    attemptId: context.attemptId || '(none)',
+    taskArn: context.taskArn || '(unknown)'
+  });
+  const heartbeat = createHeartbeat({
+    intervalMs: heartbeatIntervalMs(process.env),
+    send: () => sendStatus(context),
+    onStop: error => {
+      console.warn('[Video Factory Worker] API told this worker to stop; exiting.', error.message);
+      process.exit(0);
+    }
+  });
   const workDir = path.join('/tmp', 'video-factory', safePathToken(context.jobId, 'job'));
   const assetsDir = path.join(workDir, 'assets');
   const segmentsDir = path.join(workDir, 'segments');
@@ -203,7 +245,8 @@ async function main() {
   let job = null;
   let activeRecipe = null;
   try {
-    await reportStatus(context, 'preparing', 2, 'Loading render job.');
+    await reportStatus(context, 'preparing', 2, 'Loading render job.', { stage: 'loading_job' });
+    heartbeat.start();
     const jobBody = await apiRequest(
       context.apiBase,
       context.adminToken,
@@ -218,7 +261,7 @@ async function main() {
     if (!audioUrl) throw new Error('The render recipe does not contain an audio URL.');
 
     const audioPath = path.join(workDir, `audio${extensionForUrl(audioUrl, 'clip')}`);
-    await reportStatus(context, 'preparing', 5, 'Downloading song audio.');
+    await reportStatus(context, 'preparing', 5, 'Downloading song audio.', { stage: 'downloading_audio' });
     await streamDownload(audioUrl, audioPath);
     const audioDuration = await probeDuration(audioPath);
     const audioStart = Math.max(0, Number(activeRecipe?.audio?.start_seconds || 0));
@@ -271,7 +314,7 @@ async function main() {
       'preparing',
       10,
       `Prepared ${timeline.length} visual segments.`,
-      { render_recipe: activeRecipe }
+      { render_recipe: activeRecipe, stage: 'timeline_ready', segment_index: 0, segment_total: timeline.length }
     );
 
     const assetCache = new Map();
@@ -323,7 +366,8 @@ async function main() {
           context,
           'rendering',
           progress,
-          `Rendered visual segment ${index + 1} of ${timeline.length}.`
+          `Rendered visual segment ${index + 1} of ${timeline.length}.`,
+          { stage: 'rendering_segments', segment_index: index + 1, segment_total: timeline.length }
         );
       }
     }
@@ -334,7 +378,8 @@ async function main() {
       context,
       'rendering',
       78,
-      'Applying audio, overlays, branding, and metadata.'
+      'Applying audio, overlays, branding, and metadata.',
+      { stage: 'final_mux' }
     );
 
     const outputFilename = `${safePathToken(
@@ -355,8 +400,9 @@ async function main() {
       workDir,
       `${path.basename(outputFilename, '.mp4')}.jpg`
     );
+    await reportStatus(context, 'uploading', 92, 'Creating thumbnail.', { stage: 'thumbnail' });
     await generateThumbnail(outputPath, thumbnailPath, requestedDuration);
-    await reportStatus(context, 'uploading', 94, 'Uploading private MP4 and thumbnail.');
+    await reportStatus(context, 'uploading', 94, 'Uploading private MP4 and thumbnail.', { stage: 'uploading' });
 
     const date = new Date().toISOString().slice(0, 10);
     const baseKey = [
@@ -411,6 +457,7 @@ async function main() {
           width: job.width,
           height: job.height,
           metadata,
+          attempt_id: context.attemptId || undefined,
           render_recipe: activeRecipe
         }
       }
@@ -419,14 +466,21 @@ async function main() {
       jobId: job.id,
       videoKey
     });
+    heartbeat.stop();
   } catch (error) {
+    heartbeat.stop();
+    if (isStopWorkerError(error)) {
+      console.warn('[Video Factory Worker] API told this worker to stop; exiting without overwriting the job.', error.message);
+      return;
+    }
     console.error('[Video Factory Worker] Render failed', {
       jobId: context.jobId,
       message: error.message,
       stack: error.stack
     });
     try {
-      await reportStatus(context, 'failed', 0, 'Render failed.', {
+      await reportStatus(context, 'failed', tracker.progress || 0, 'Render failed.', {
+        stage: 'failed',
         error_message: error.message,
         render_recipe: activeRecipe || job?.render_recipe || undefined
       });

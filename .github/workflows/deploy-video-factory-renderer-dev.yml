@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   deploy-video-factory-renderer-dev:
-    name: Deploy Video Factory renderer and API controls
+    name: Deploy Video Factory renderer (API Lambda code is deployed by deploy-true-dev-lambda.yml)
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
@@ -22,10 +22,10 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -91,6 +91,11 @@ jobs:
             fi
           done
 
+          LAMBDA_RUNTIME=$(printf '%s' "${LAMBDA_CONFIG}" | jq -r '.Runtime')
+          LAMBDA_CODE_SHA=$(printf '%s' "${LAMBDA_CONFIG}" | jq -r '.CodeSha256')
+          echo "TRUE DEV Lambda runtime: ${LAMBDA_RUNTIME}, code ${LAMBDA_CODE_SHA}"
+          echo "API_LAMBDA_RUNTIME_BEFORE=${LAMBDA_RUNTIME}" >> "${GITHUB_ENV}"
+          echo "API_LAMBDA_CODE_SHA_BEFORE=${LAMBDA_CODE_SHA}" >> "${GITHUB_ENV}"
           echo "API_LAMBDA_ROLE_NAME=${ROLE_NAME}" >> "${GITHUB_ENV}"
           echo "API_LAMBDA_VPC_ID=${VPC_ID}" >> "${GITHUB_ENV}"
           echo "API_LAMBDA_SECURITY_GROUP_ID=${LAMBDA_SECURITY_GROUP}" >> "${GITHUB_ENV}"
@@ -110,6 +115,7 @@ jobs:
           node --check radio-api/video-factory/render-router.mjs
           node --check radio-api/video-factory/render-control.mjs
           node --check video-render-worker/src/index.mjs
+          node --check video-render-worker/src/heartbeat.mjs
           node --check video-render-worker/src/ffmpeg.mjs
           node --check video-render-worker/src/timeline.mjs
           npm --prefix radio-api run test:video-factory
@@ -239,28 +245,19 @@ jobs:
             --environment file:///tmp/video-factory-lambda-env.json >/dev/null
           aws lambda wait function-updated --function-name "${TRUE_DEV_LAMBDA_FUNCTION_NAME}"
 
-      - name: Build TRUE DEV Lambda package
-        working-directory: radio-api
+      # This workflow no longer builds or uploads API Lambda code. That is owned by
+      # deploy-true-dev-lambda.yml (Node.js 24 runtime, app-entry.mjs packaging). Uploading a
+      # second, differently packaged bundle here would overwrite that deployment.
+      - name: Confirm API Lambda code and runtime were not changed
         run: |
           set -euo pipefail
-          rm -rf dist
-          mkdir -p dist
-          cp index.mjs radio-main.mjs
-          cp video-factory/entry.mjs index.mjs
-          node --check index.mjs
-          node --check radio-main.mjs
-          zip -r dist/true-dev-lambda.zip . \
-            -x "dist/*" \
-            -x ".git/*" \
-            -x "*.zip"
-
-      - name: Deploy TRUE DEV Lambda render controls
-        run: |
-          set -euo pipefail
-          aws lambda update-function-code \
-            --function-name "${TRUE_DEV_LAMBDA_FUNCTION_NAME}" \
-            --zip-file fileb://radio-api/dist/true-dev-lambda.zip >/dev/null
-          aws lambda wait function-updated --function-name "${TRUE_DEV_LAMBDA_FUNCTION_NAME}"
+          AFTER=$(aws lambda get-function-configuration --function-name "${TRUE_DEV_LAMBDA_FUNCTION_NAME}" --output json)
+          RUNTIME_AFTER=$(printf '%s' "${AFTER}" | jq -r '.Runtime')
+          CODE_SHA_AFTER=$(printf '%s' "${AFTER}" | jq -r '.CodeSha256')
+          echo "Runtime: ${API_LAMBDA_RUNTIME_BEFORE} -> ${RUNTIME_AFTER}"
+          echo "Code:    ${API_LAMBDA_CODE_SHA_BEFORE} -> ${CODE_SHA_AFTER}"
+          test "${RUNTIME_AFTER}" = "${API_LAMBDA_RUNTIME_BEFORE}"
+          test "${CODE_SHA_AFTER}" = "${API_LAMBDA_CODE_SHA_BEFORE}"
 
       - name: Verify private render infrastructure
         run: |
@@ -297,4 +294,5 @@ jobs:
             echo "- Lambda ECS endpoint: \`${VF_LAMBDA_ECS_ENDPOINT}\`"
             echo "- Lambda S3 endpoint: \`${VF_LAMBDA_S3_ENDPOINT}\`"
             echo "- Image: \`${IMAGE_URI}\`"
+            echo "- API Lambda code and runtime unchanged (\`${API_LAMBDA_RUNTIME_BEFORE}\`)"
           } >> "${GITHUB_STEP_SUMMARY}"
