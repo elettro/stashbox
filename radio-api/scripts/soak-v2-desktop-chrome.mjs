@@ -63,6 +63,7 @@ try {
       const audio = player?.querySelector('audio');
       const vec = window.StashboxDesktopVec2?.state?.() || null;
       const health = window.STASHBOX_DESKTOP_HEALTH?.snapshot?.() || null;
+      const adPlaying = Boolean(window.StashboxV2AdsCadenceGuard?.state?.()?.adPlaying);
       const video = player?.querySelector('.desktop-vec2-layer.is-current video');
       const scripts = [...document.scripts].map(s => s.src || '').filter(src => /(?<!desktop-video-stall-)watchdog|rescue|v2-desktop-video-runtime|v2-desktop-vec-video-start-fix|v2-media-transition-guard/.test(src));
       return {
@@ -81,6 +82,7 @@ try {
         stageCount: player?.querySelectorAll('.desktop-vec2-stage').length || 0,
         currentLayerCount: player?.querySelectorAll('.desktop-vec2-layer.is-current').length || 0,
         legacyScripts: scripts,
+        adPlaying,
         bodyResponsive: document.body?.classList.contains('desktop-clean-runtime') || false
       };
     `);
@@ -95,11 +97,12 @@ try {
     // A song change legitimately passes through LOADING_SESSION with no song key or asset.
     // Only fail when identity stays lost across consecutive samples.
     const identityLost = !sample.vec?.songKey || (!sample.vec?.currentAsset && sample.vec?.status !== 'ARTWORK_INTRO');
-    identityLostSamples = identityLost ? identityLostSamples + 1 : 0;
+    // Ad breaks pause the next song at 0:00 on purpose (v2-ads-cms-cadence-guard).
+    identityLostSamples = identityLost && !sample.adPlaying ? identityLostSamples + 1 : 0;
     if (identityLostSamples >= 3) failures.push(`VEC lost song session or current asset for ${identityLostSamples} consecutive samples (state ${sample.vec?.status || 'unknown'}).`);
-    if (sample.audioPaused && !sample.audioEnded) failures.push('Audio paused unexpectedly during unattended soak.');
+    if (sample.audioPaused && !sample.audioEnded && !sample.adPlaying) failures.push('Audio paused unexpectedly during unattended soak.');
 
-    if (lastSongKey && sample.vec?.songKey === lastSongKey && sample.audioTime <= lastAudioTime + 0.01 && !sample.audioPaused && !sample.audioEnded) stationarySamples += 1;
+    if (!sample.adPlaying && lastSongKey && sample.vec?.songKey === lastSongKey && sample.audioTime <= lastAudioTime + 0.01 && !sample.audioPaused && !sample.audioEnded) stationarySamples += 1;
     else stationarySamples = 0;
     if (stationarySamples >= 3) failures.push('Audio clock stopped advancing for three consecutive soak samples.');
     lastAudioTime = sample.audioTime;
