@@ -36,17 +36,6 @@ function clampProgress(value) {
   return Math.max(0, Math.min(100, Math.round(number)));
 }
 
-function runtimeRecipe(recipe = {}, runtimePatch = {}) {
-  return {
-    ...(recipe || {}),
-    runtime: {
-      ...((recipe || {}).runtime || {}),
-      ...runtimePatch,
-      updated_at: new Date().toISOString()
-    }
-  };
-}
-
 function requiredConfig(name, value) {
   const normalized = stringValue(value);
   if (!normalized) {
@@ -107,6 +96,7 @@ export function buildRunTaskInput(job, config) {
           name: config.containerName,
           environment: [
             { name: 'JOB_ID', value: job.id },
+            { name: 'VIDEO_FACTORY_ATTEMPT_ID', value: stringValue(job.attempt_id) },
             { name: 'VIDEO_FACTORY_API_BASE', value: config.apiBase },
             { name: 'VIDEO_FACTORY_OUTPUT_BUCKET', value: config.outputBucket },
             { name: 'VIDEO_FACTORY_OUTPUT_PREFIX', value: config.outputPrefix }
@@ -167,52 +157,205 @@ export async function checkVideoFactoryInfrastructure(dependencies = {}) {
   };
 }
 
-// Only reclaim an old reservation after ECS confirms the worker is gone.
-export async function reconcileStaleVideoFactoryJobs(dependencies) {
+const DEFAULT_STALE_RENDER_MINUTES = 30;
+const ACTIVE_STATUS_LIST = Array.from(ACTIVE_STATUSES);
+
+function positiveNumber(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
+
+export function getStaleRenderMinutes(env = process.env) {
+  return positiveNumber(env?.VIDEO_FACTORY_STALE_RENDER_MINUTES, DEFAULT_STALE_RENDER_MINUTES);
+}
+
+function ecsClientFor(dependencies) {
+  return dependencies.ecsClient
+    || new ECSClient({ region: stringValue(dependencies.env?.AWS_REGION || process.env.AWS_REGION) || 'us-east-1' });
+}
+
+function isTaskNotFoundError(error) {
+  const text = `${error?.name || ''} ${error?.message || ''}`;
+  return /InvalidParameter/i.test(text) && /not found|does not exist|referenced task/i.test(text);
+}
+
+// Asks ECS what happened to a worker. Returns { state: 'gone' | 'alive' | 'unknown', ... }.
+// 'gone' means ECS positively reports the task STOPPED or MISSING; anything else is not 'gone'.
+export async function describeRenderWorker(taskArn, dependencies, config) {
+  const arn = stringValue(taskArn);
+  if (!arn) return { state: 'unknown', reason: 'no_task_arn' };
+  let result;
+  try {
+    result = await ecsClientFor(dependencies).send(new DescribeTasksCommand({ cluster: config.cluster, tasks: [arn] }));
+  } catch (error) {
+    return { state: 'unknown', reason: 'describe_failed', error: error.message };
+  }
+  const task = result.tasks?.find(item => item.taskArn === arn);
+  if (task) {
+    if (task.lastStatus === 'STOPPED') {
+      return {
+        state: 'gone',
+        ecs_last_status: 'STOPPED',
+        stopped_reason: stringValue(task.stoppedReason),
+        stopped_at: task.stoppedAt ? new Date(task.stoppedAt).toISOString() : ''
+      };
+    }
+    return { state: 'alive', ecs_last_status: stringValue(task.lastStatus), desired_status: stringValue(task.desiredStatus) };
+  }
+  const missing = result.failures?.some(failure => failure.arn === arn && failure.reason === 'MISSING');
+  if (missing) return { state: 'gone', ecs_last_status: 'MISSING' };
+  return { state: 'unknown', reason: 'no_task_or_failure_returned' };
+}
+
+// Marks render jobs failed when they have had no update for the stale threshold AND
+// ECS confirms their worker is stopped or no longer exists. Jobs with no task ARN, or
+// whose worker cannot be verified, are left alone (fail closed) and reported as skipped.
+export async function reconcileStaleVideoFactoryJobs(dependencies = {}) {
   const { client, qname } = dependencies;
+  const env = dependencies.env || process.env;
+  const staleMinutes = getStaleRenderMinutes(env);
+  const summary = { checked: 0, recovered: [], skipped: [] };
+
   const candidates = await client.query(
-    `SELECT id, batch_id, status, updated_at, render_recipe FROM ${qname('video_render_jobs')}
-     WHERE status = ANY($1::text[]) AND updated_at < now() - interval '30 minutes'`,
-    [Array.from(ACTIVE_STATUSES)]
+    `SELECT id, batch_id, status, render_recipe FROM ${qname('video_render_jobs')}
+     WHERE status = ANY($1::text[])
+       AND updated_at < now() - make_interval(secs => $2::double precision)`,
+    [ACTIVE_STATUS_LIST, staleMinutes * 60]
   );
-  if (!candidates.rowCount) return;
-  const config = dependencies.renderConfig || getRenderInfrastructureConfig(dependencies.env || process.env);
-  const ecs = dependencies.ecsClient || new ECSClient({ region: process.env.AWS_REGION || 'us-east-1' });
+  if (!candidates.rowCount) return summary;
+
+  let config;
+  try {
+    config = dependencies.renderConfig || getRenderInfrastructureConfig(env);
+  } catch (error) {
+    console.warn('[Video Factory reconciliation] render infrastructure is not configured', error.message);
+    summary.skipped = candidates.rows.map(job => ({ job_id: job.id, reason: 'not_configured' }));
+    return summary;
+  }
+
   for (const job of candidates.rows) {
+    summary.checked += 1;
     const arn = stringValue(job.render_recipe?.runtime?.ecs_task_arn);
-    // Missing ARN is ambiguous (launch might have succeeded before persistence).
-    // Fail closed rather than permit concurrent workers.
-    if (!arn) continue;
-    let result;
-    try {
-      result = await ecs.send(new DescribeTasksCommand({ cluster: config.cluster, tasks: [arn] }));
-    } catch (error) {
-      console.warn('Video Factory reconciliation could not verify worker', job.id, error.message);
+    const worker = await describeRenderWorker(arn, dependencies, config);
+    if (worker.state !== 'gone') {
+      summary.skipped.push({ job_id: job.id, reason: worker.reason || `worker_${worker.state}`, ecs_last_status: worker.ecs_last_status || '' });
       continue;
     }
-    const stopped = result.tasks?.some(task => task.taskArn === arn && task.lastStatus === 'STOPPED');
-    const missing = result.failures?.some(failure => failure.arn === arn && failure.reason === 'MISSING');
-    if (!stopped && !missing) continue;
-    const message = 'Abandoned render: ECS worker stopped or no longer exists. Retry to render again.';
-    const recipe = runtimeRecipe(job.render_recipe, { status_message: message, recovered_at: new Date().toISOString() });
-    await client.query(
+
+    const recoveredAt = new Date().toISOString();
+    const message = 'Abandoned render: the ECS worker stopped or no longer exists. Retry to render again.';
+    const recovery = {
+      reason: 'stale_render_worker_gone',
+      recovered_at: recoveredAt,
+      previous_status: job.status,
+      stale_after_minutes: staleMinutes,
+      ecs_task_arn: arn,
+      ecs_last_status: worker.ecs_last_status,
+      ecs_stopped_reason: worker.stopped_reason || '',
+      ecs_stopped_at: worker.stopped_at || ''
+    };
+    // Re-check status and staleness inside the UPDATE so a worker that reported in
+    // since the SELECT is never overwritten. (Comparing updated_at for equality does
+    // not work: Postgres keeps microseconds, JavaScript Dates keep milliseconds.)
+    const result = await client.query(
       `WITH recovered AS (
          UPDATE ${qname('video_render_jobs')}
-         SET status = 'failed', error_message = $2, render_recipe = $3::jsonb,
-             completed_at = now(), updated_at = now()
-         WHERE id = $1 AND status = $4 AND updated_at = $5
+         SET status = 'failed',
+             error_message = $2,
+             render_recipe = jsonb_set(
+               COALESCE(render_recipe, '{}'::jsonb),
+               '{runtime}',
+               COALESCE(render_recipe->'runtime', '{}'::jsonb) || $3::jsonb,
+               true
+             ),
+             completed_at = now(),
+             updated_at = now()
+         WHERE id = $1
+           AND status = $4
+           AND updated_at < now() - make_interval(secs => $5::double precision)
          RETURNING batch_id
+       ), batch AS (
+         UPDATE ${qname('video_render_batches')} SET status = 'failed', updated_at = now()
+         WHERE id IN (SELECT batch_id FROM recovered)
        )
-       UPDATE ${qname('video_render_batches')} SET status = 'failed', updated_at = now()
-       WHERE id IN (SELECT batch_id FROM recovered)`,
-      [job.id, message, JSON.stringify(recipe), job.status, job.updated_at]
+       SELECT count(*)::int AS recovered FROM recovered`,
+      [
+        job.id,
+        message,
+        JSON.stringify({ status_message: message, recovered_at: recoveredAt, recovery, updated_at: recoveredAt }),
+        job.status,
+        staleMinutes * 60
+      ]
     );
+    if (Number(result.rows?.[0]?.recovered) > 0) {
+      summary.recovered.push({ job_id: job.id, previous_status: job.status, ecs_last_status: worker.ecs_last_status });
+    } else {
+      summary.skipped.push({ job_id: job.id, reason: 'changed_during_reconciliation' });
+    }
   }
+
+  console.log('[Video Factory reconciliation]', JSON.stringify(summary));
+  return summary;
+}
+
+// Reconciliation must never block history, active-job lookups or launches on its own errors.
+export async function reconcileStaleVideoFactoryJobsSafely(dependencies = {}) {
+  try {
+    return await reconcileStaleVideoFactoryJobs(dependencies);
+  } catch (error) {
+    console.error('[Video Factory reconciliation] failed', error?.message, error?.stack);
+    return { checked: 0, recovered: [], skipped: [], error: error?.message || 'reconciliation_failed' };
+  }
+}
+
+export async function getActiveVideoFactoryJob(dependencies = {}) {
+  const { client, qname } = dependencies;
+  const result = await client.query(
+    `SELECT j.*, b.batch_name, b.project_name, b.campaign_name, b.song_title, b.artist
+     FROM ${qname('video_render_jobs')} j
+     LEFT JOIN ${qname('video_render_batches')} b ON b.id = j.batch_id
+     WHERE j.status = ANY($1::text[])
+     ORDER BY j.created_at ASC`,
+    [ACTIVE_STATUS_LIST]
+  );
+  return result.rows;
+}
+
+function freshAttemptRuntime(previousRuntime = {}) {
+  const previous = previousRuntime || {};
+  const attemptNumber = (Number(previous.attempt_number) || 0) + 1;
+  const now = new Date().toISOString();
+  const runtime = {
+    attempt_id: crypto.randomUUID(),
+    attempt_number: attemptNumber,
+    progress_percent: 0,
+    stage: 'launching',
+    status_message: 'Waiting for the render worker.',
+    launch_requested_at: now,
+    ecs_task_arn: '',
+    updated_at: now
+  };
+  if (previous.attempt_id || previous.ecs_task_arn || previous.launch_requested_at) {
+    runtime.previous_attempt = {
+      attempt_id: stringValue(previous.attempt_id),
+      attempt_number: Number(previous.attempt_number) || attemptNumber - 1,
+      ecs_task_arn: stringValue(previous.ecs_task_arn),
+      progress_percent: previous.progress_percent ?? null,
+      status_message: stringValue(previous.status_message),
+      launch_requested_at: stringValue(previous.launch_requested_at),
+      heartbeat_at: stringValue(previous.heartbeat_at),
+      cancelled_at: stringValue(previous.cancelled_at),
+      recovered_at: stringValue(previous.recovered_at)
+    };
+  }
+  return runtime;
 }
 
 async function reserveJobForLaunch(jobId, { client, qname }) {
   await client.query('BEGIN');
   try {
+    // Serialize every launch so two requests cannot both see "no active render".
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [qname('video_render_jobs')]);
     const jobResult = await client.query(
       `SELECT * FROM ${qname('video_render_jobs')} WHERE id = $1 FOR UPDATE`,
       [jobId]
@@ -228,13 +371,12 @@ async function reserveJobForLaunch(jobId, { client, qname }) {
       return { statusCode: 409, error: `Job cannot start from status ${job.status}.` };
     }
 
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [qname('video_render_jobs')]);
     const activeResult = await client.query(
       `SELECT id, status FROM ${qname('video_render_jobs')}
        WHERE id <> $1 AND status = ANY($2::text[])
        ORDER BY created_at ASC
        LIMIT 1`,
-      [jobId, Array.from(ACTIVE_STATUSES)]
+      [jobId, ACTIVE_STATUS_LIST]
     );
     if (activeResult.rowCount) {
       await client.query('ROLLBACK');
@@ -245,12 +387,7 @@ async function reserveJobForLaunch(jobId, { client, qname }) {
       };
     }
 
-    const recipe = runtimeRecipe(job.render_recipe, {
-      progress_percent: 0,
-      status_message: 'Waiting for the render worker.',
-      launch_requested_at: new Date().toISOString(),
-      ecs_task_arn: ''
-    });
+    const recipe = { ...(job.render_recipe || {}), runtime: freshAttemptRuntime(job.render_recipe?.runtime) };
 
     await client.query(
       `UPDATE ${qname('video_render_jobs')}
@@ -277,14 +414,32 @@ async function reserveJobForLaunch(jobId, { client, qname }) {
   }
 }
 
+// Merges runtime fields into the stored recipe in SQL, scoped to one attempt, so it
+// never overwrites fields a worker wrote concurrently.
+async function patchAttemptRuntime(jobId, attemptId, patch, { client, qname }) {
+  return client.query(
+    `UPDATE ${qname('video_render_jobs')}
+     SET render_recipe = jsonb_set(
+           COALESCE(render_recipe, '{}'::jsonb),
+           '{runtime}',
+           COALESCE(render_recipe->'runtime', '{}'::jsonb) || $3::jsonb,
+           true
+         ),
+         updated_at = now()
+     WHERE id = $1 AND COALESCE(render_recipe #>> '{runtime,attempt_id}', '') = $2`,
+    [jobId, attemptId, JSON.stringify({ ...patch, updated_at: new Date().toISOString() })]
+  );
+}
+
 export async function launchVideoFactoryJob(jobId, dependencies = {}) {
   const config = dependencies.renderConfig || getRenderInfrastructureConfig(dependencies.env || process.env);
-  const input = buildRunTaskInput({ id: jobId }, config);
-  await reconcileStaleVideoFactoryJobs(dependencies);
+  await reconcileStaleVideoFactoryJobsSafely(dependencies);
   const reservation = await reserveJobForLaunch(jobId, dependencies);
   if (reservation.error) return reservation;
 
-  const ecsClient = dependencies.ecsClient || new ECSClient({ region: process.env.AWS_REGION || 'us-east-1' });
+  const attemptId = reservation.job.render_recipe.runtime.attempt_id;
+  const input = buildRunTaskInput({ id: jobId, attempt_id: attemptId }, config);
+  const ecsClient = ecsClientFor(dependencies);
 
   try {
     const result = await ecsClient.send(new RunTaskCommand(input));
@@ -294,17 +449,12 @@ export async function launchVideoFactoryJob(jobId, dependencies = {}) {
       throw new Error(failure?.reason || failure?.detail || 'ECS did not return a render task ARN.');
     }
 
-    const recipe = runtimeRecipe(reservation.job.render_recipe, {
+    await patchAttemptRuntime(jobId, attemptId, {
       ecs_task_arn: taskArn,
+      stage: 'launched',
       status_message: 'Render worker launched.',
       launched_at: new Date().toISOString()
-    });
-    await dependencies.client.query(
-      `UPDATE ${dependencies.qname('video_render_jobs')}
-       SET render_recipe = $2::jsonb, updated_at = now()
-       WHERE id = $1`,
-      [jobId, JSON.stringify(recipe)]
-    );
+    }, dependencies);
 
     return {
       statusCode: 202,
@@ -312,32 +462,63 @@ export async function launchVideoFactoryJob(jobId, dependencies = {}) {
         success: true,
         message: 'Video Factory render started.',
         job_id: jobId,
+        attempt_id: attemptId,
         status: 'pending',
         task_arn: taskArn
       }
     };
   } catch (error) {
-    const failedRecipe = runtimeRecipe(reservation.job.render_recipe, {
+    const patch = JSON.stringify({
       progress_percent: 0,
+      stage: 'launch_failed',
       status_message: 'Render worker launch failed.',
-      launch_error: error.message
+      launch_error: error.message,
+      updated_at: new Date().toISOString()
     });
     await dependencies.client.query(
-      `UPDATE ${dependencies.qname('video_render_jobs')}
-       SET status = 'failed', render_recipe = $2::jsonb,
-           error_message = $3, completed_at = now(), updated_at = now()
-       WHERE id = $1`,
-      [jobId, JSON.stringify(failedRecipe), error.message]
-    );
-    await dependencies.client.query(
-      `UPDATE ${dependencies.qname('video_render_batches')}
+      `WITH failed AS (
+         UPDATE ${dependencies.qname('video_render_jobs')}
+         SET status = 'failed',
+             render_recipe = jsonb_set(COALESCE(render_recipe, '{}'::jsonb), '{runtime}',
+               COALESCE(render_recipe->'runtime', '{}'::jsonb) || $3::jsonb, true),
+             error_message = $4, completed_at = now(), updated_at = now()
+         WHERE id = $1 AND COALESCE(render_recipe #>> '{runtime,attempt_id}', '') = $2
+           AND status = ANY($5::text[])
+         RETURNING batch_id
+       )
+       UPDATE ${dependencies.qname('video_render_batches')}
        SET status = 'failed', updated_at = now()
-       WHERE id = $1`,
-      [reservation.job.batch_id]
+       WHERE id IN (SELECT batch_id FROM failed)`,
+      [jobId, attemptId, patch, error.message, ACTIVE_STATUS_LIST]
     );
     error.statusCode = error.statusCode || 502;
     throw error;
   }
+}
+
+function workerAttemptId(input = {}) {
+  return stringValue(input.attempt_id || input.attemptId);
+}
+
+function lateCallbackResponse(current, attemptId) {
+  const storedAttempt = stringValue(current?.render_recipe?.runtime?.attempt_id);
+  if (current && ['cancelled', 'completed', 'failed', 'archived', 'draft'].includes(current.status)) {
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        stop_worker: true,
+        error: current.status === 'cancelled' ? 'The render job was cancelled.' : `The render job is ${current.status}.`
+      }
+    };
+  }
+  if (attemptId && storedAttempt && attemptId !== storedAttempt) {
+    return {
+      statusCode: 409,
+      body: { success: false, stop_worker: true, error: 'This worker belongs to an older render attempt.' }
+    };
+  }
+  return { statusCode: 409, body: { success: false, stop_worker: true, error: 'The render job is no longer active.' } };
 }
 
 export async function updateVideoFactoryWorkerStatus(jobId, input = {}, { client, qname }) {
@@ -348,52 +529,87 @@ export async function updateVideoFactoryWorkerStatus(jobId, input = {}, { client
 
   const current = await getVideoFactoryJob(jobId, { client, qname });
   if (!current) return { statusCode: 404, body: { success: false, error: 'Video Factory job not found.' } };
-  if (current.status === 'cancelled') {
-    return { statusCode: 409, body: { success: false, error: 'The render job was cancelled.' } };
-  }
-  if (current.status === 'completed') {
-    return { statusCode: 409, body: { success: false, error: 'The render job is already completed.' } };
-  }
+  const attemptId = workerAttemptId(input);
+  if (!ACTIVE_STATUSES.has(current.status)) return lateCallbackResponse(current, attemptId);
 
+  const currentRuntime = current.render_recipe?.runtime || {};
   const progress = clampProgress(input.progress_percent ?? input.progressPercent);
   const statusMessage = stringValue(input.status_message || input.statusMessage);
-  const suppliedRecipe = input.render_recipe && typeof input.render_recipe === 'object'
-    ? input.render_recipe
-    : current.render_recipe;
-  const recipe = runtimeRecipe(suppliedRecipe, {
-    progress_percent: progress ?? current.render_recipe?.runtime?.progress_percent ?? 0,
-    status_message: statusMessage || current.render_recipe?.runtime?.status_message || status,
-    heartbeat_at: new Date().toISOString()
-  });
+  const now = new Date().toISOString();
+  const runtimePatch = {
+    status_message: statusMessage || currentRuntime.status_message || status,
+    stage: stringValue(input.stage) || status,
+    heartbeat_at: now,
+    updated_at: now
+  };
+  if (progress !== null) {
+    runtimePatch.progress_percent = progress;
+    if (progress !== Number(currentRuntime.progress_percent)) runtimePatch.last_progress_at = now;
+  }
+  for (const [source, target] of [
+    ['segment_index', 'segment_index'],
+    ['segment_total', 'segment_total'],
+    ['eta_seconds', 'eta_seconds']
+  ]) {
+    const value = Number(input[source]);
+    if (Number.isFinite(value) && value >= 0) runtimePatch[target] = value;
+  }
+  if (!currentRuntime.worker_started_at) runtimePatch.worker_started_at = now;
+  const reportedArn = stringValue(input.task_arn || input.taskArn);
+  if (reportedArn && !stringValue(currentRuntime.ecs_task_arn)) runtimePatch.ecs_task_arn = reportedArn;
+
+  // A worker may send a new recipe (timeline, durations). Server-owned runtime fields
+  // (attempt id, task ARN, launch times) always come from the database, never the worker.
+  const suppliedRecipe = input.render_recipe && typeof input.render_recipe === 'object' && !Array.isArray(input.render_recipe)
+    ? { ...input.render_recipe }
+    : null;
+  if (suppliedRecipe) delete suppliedRecipe.runtime;
   const errorMessage = status === 'failed'
     ? stringValue(input.error_message || input.errorMessage || statusMessage || 'Render failed.')
     : null;
 
-  await client.query(
-    `UPDATE ${qname('video_render_jobs')}
-     SET status = $2,
-         render_recipe = $3::jsonb,
-         error_message = $4,
-         completed_at = CASE WHEN $2 = 'failed' THEN now() ELSE completed_at END,
-         updated_at = now()
-     WHERE id = $1`,
-    [jobId, status, JSON.stringify(recipe), errorMessage]
+  const result = await client.query(
+    `WITH updated AS (
+       UPDATE ${qname('video_render_jobs')}
+       SET status = $2,
+           render_recipe = jsonb_set(
+             CASE WHEN $6::jsonb IS NULL THEN COALESCE(render_recipe, '{}'::jsonb)
+                  ELSE $6::jsonb || jsonb_build_object('runtime', COALESCE(render_recipe->'runtime', '{}'::jsonb)) END,
+             '{runtime}',
+             COALESCE(render_recipe->'runtime', '{}'::jsonb) || $3::jsonb,
+             true
+           ),
+           error_message = $4,
+           completed_at = CASE WHEN $2 = 'failed' THEN now() ELSE completed_at END,
+           updated_at = now()
+       WHERE id = $1
+         AND status = ANY($7::text[])
+         AND ($5 = '' OR COALESCE(render_recipe #>> '{runtime,attempt_id}', '') IN ('', $5))
+       RETURNING batch_id, render_recipe
+     ), batch AS (
+       UPDATE ${qname('video_render_batches')}
+       SET status = $2, updated_at = now()
+       WHERE id IN (SELECT batch_id FROM updated)
+     )
+     SELECT render_recipe FROM updated`,
+    [jobId, status, JSON.stringify(runtimePatch), errorMessage, attemptId,
+      suppliedRecipe ? JSON.stringify(suppliedRecipe) : null, ACTIVE_STATUS_LIST]
   );
-  await client.query(
-    `UPDATE ${qname('video_render_batches')}
-     SET status = $2, updated_at = now()
-     WHERE id = $1`,
-    [current.batch_id, status]
-  );
+  if (!result.rowCount) {
+    const latest = await getVideoFactoryJob(jobId, { client, qname });
+    return lateCallbackResponse(latest, attemptId);
+  }
 
+  const runtime = result.rows[0].render_recipe?.runtime || {};
   return {
     statusCode: 200,
     body: {
       success: true,
       job_id: jobId,
       status,
-      progress_percent: recipe.runtime.progress_percent,
-      status_message: recipe.runtime.status_message
+      attempt_id: stringValue(runtime.attempt_id),
+      progress_percent: runtime.progress_percent ?? 0,
+      status_message: runtime.status_message
     }
   };
 }
@@ -401,9 +617,7 @@ export async function updateVideoFactoryWorkerStatus(jobId, input = {}, { client
 export async function completeVideoFactoryJob(jobId, input = {}, { client, qname, env = process.env }) {
   const current = await getVideoFactoryJob(jobId, { client, qname });
   if (!current) return { statusCode: 404, body: { success: false, error: 'Video Factory job not found.' } };
-  if (current.status === 'cancelled') {
-    return { statusCode: 409, body: { success: false, error: 'The render job was cancelled.' } };
-  }
+  const attemptId = workerAttemptId(input);
   if (current.status === 'completed') {
     const existingOutput = current.outputs?.[0] || null;
     return {
@@ -418,6 +632,8 @@ export async function completeVideoFactoryJob(jobId, input = {}, { client, qname
       }
     };
   }
+
+  if (!ACTIVE_STATUSES.has(current.status)) return lateCallbackResponse(current, attemptId);
 
   const s3Bucket = stringValue(input.s3_bucket || input.s3Bucket);
   const s3Key = stringValue(input.s3_key || input.s3Key);
@@ -434,14 +650,46 @@ export async function completeVideoFactoryJob(jobId, input = {}, { client, qname
   const outputId = crypto.randomUUID();
   const outputUri = `s3://${s3Bucket}/${s3Key}`;
   const thumbnailUri = thumbnailKey ? `s3://${s3Bucket}/${thumbnailKey}` : null;
-  const recipe = runtimeRecipe(input.render_recipe || current.render_recipe, {
+  const suppliedRecipe = input.render_recipe && typeof input.render_recipe === 'object' && !Array.isArray(input.render_recipe)
+    ? { ...input.render_recipe }
+    : null;
+  if (suppliedRecipe) delete suppliedRecipe.runtime;
+  const completedAt = new Date().toISOString();
+  const runtimePatch = {
     progress_percent: 100,
+    stage: 'completed',
     status_message: 'Render completed.',
-    completed_at: new Date().toISOString()
-  });
+    completed_at: completedAt,
+    heartbeat_at: completedAt,
+    last_progress_at: completedAt,
+    updated_at: completedAt
+  };
 
   await client.query('BEGIN');
   try {
+    const claimed = await client.query(
+      `UPDATE ${qname('video_render_jobs')}
+       SET status = 'completed', output_url = $2, thumbnail_url = $3,
+           render_recipe = jsonb_set(
+             CASE WHEN $4::jsonb IS NULL THEN COALESCE(render_recipe, '{}'::jsonb)
+                  ELSE $4::jsonb || jsonb_build_object('runtime', COALESCE(render_recipe->'runtime', '{}'::jsonb)) END,
+             '{runtime}',
+             COALESCE(render_recipe->'runtime', '{}'::jsonb) || $5::jsonb,
+             true
+           ),
+           error_message = NULL, completed_at = now(), updated_at = now()
+       WHERE id = $1
+         AND status = ANY($7::text[])
+         AND ($6 = '' OR COALESCE(render_recipe #>> '{runtime,attempt_id}', '') IN ('', $6))
+       RETURNING id`,
+      [jobId, outputUri, thumbnailUri, suppliedRecipe ? JSON.stringify(suppliedRecipe) : null,
+        JSON.stringify(runtimePatch), attemptId, ACTIVE_STATUS_LIST]
+    );
+    if (!claimed.rowCount) {
+      await client.query('ROLLBACK');
+      const latest = await getVideoFactoryJob(jobId, { client, qname });
+      return lateCallbackResponse(latest, attemptId);
+    }
     await client.query(
       `INSERT INTO ${qname('video_render_outputs')} (
          id, job_id, output_kind, s3_bucket, s3_key, output_url, thumbnail_url,
@@ -460,14 +708,6 @@ export async function completeVideoFactoryJob(jobId, input = {}, { client, qname
         Number(input.height) || current.height,
         JSON.stringify(metadata)
       ]
-    );
-    await client.query(
-      `UPDATE ${qname('video_render_jobs')}
-       SET status = 'completed', output_url = $2, thumbnail_url = $3,
-           render_recipe = $4::jsonb, error_message = NULL,
-           completed_at = now(), updated_at = now()
-       WHERE id = $1`,
-      [jobId, outputUri, thumbnailUri, JSON.stringify(recipe)]
     );
     await client.query(
       `UPDATE ${qname('video_render_batches')}
@@ -551,33 +791,70 @@ export async function cancelVideoFactoryJob(jobId, dependencies = {}) {
   }
 
   const taskArn = stringValue(current.render_recipe?.runtime?.ecs_task_arn);
+  const stopInfo = {};
   if (taskArn) {
     const config = dependencies.renderConfig || getRenderInfrastructureConfig(dependencies.env || process.env);
-    const ecsClient = dependencies.ecsClient || new ECSClient({ region: process.env.AWS_REGION || 'us-east-1' });
-    await ecsClient.send(new StopTaskCommand({
-      cluster: config.cluster,
-      task: taskArn,
-      reason: 'Cancelled from Stashbox Radio Video Factory CMS'
-    }));
+    try {
+      await ecsClientFor(dependencies).send(new StopTaskCommand({
+        cluster: config.cluster,
+        task: taskArn,
+        reason: 'Cancelled from Stashbox Radio Video Factory CMS'
+      }));
+      stopInfo.stop_requested = true;
+    } catch (error) {
+      // ECS forgets stopped tasks after a while; StopTask then fails with "task not found".
+      // Only proceed when ECS confirms the worker is gone, so a live worker is never orphaned.
+      const worker = isTaskNotFoundError(error)
+        ? { state: 'gone', ecs_last_status: 'MISSING' }
+        : await describeRenderWorker(taskArn, dependencies, config);
+      if (worker.state !== 'gone') {
+        console.error('[Video Factory cancel] could not stop worker', jobId, taskArn, error.message);
+        return {
+          statusCode: 502,
+          body: {
+            success: false,
+            error: `Could not stop the render worker (${error.message}). The render was not cancelled; try again.`
+          }
+        };
+      }
+      stopInfo.stop_requested = false;
+      stopInfo.ecs_last_status = worker.ecs_last_status;
+      stopInfo.stop_task_error = error.message;
+    }
   }
 
-  const recipe = runtimeRecipe(current.render_recipe, {
+  const cancelledAt = new Date().toISOString();
+  const patch = JSON.stringify({
+    stage: 'cancelled',
     status_message: 'Render cancelled.',
-    cancelled_at: new Date().toISOString()
+    cancelled_at: cancelledAt,
+    cancel: stopInfo,
+    updated_at: cancelledAt
   });
-  await dependencies.client.query(
-    `UPDATE ${dependencies.qname('video_render_jobs')}
-     SET status = 'cancelled', render_recipe = $2::jsonb,
-         completed_at = now(), updated_at = now()
-     WHERE id = $1`,
-    [jobId, JSON.stringify(recipe)]
+  const result = await dependencies.client.query(
+    `WITH cancelled AS (
+       UPDATE ${dependencies.qname('video_render_jobs')}
+       SET status = 'cancelled',
+           render_recipe = jsonb_set(COALESCE(render_recipe, '{}'::jsonb), '{runtime}',
+             COALESCE(render_recipe->'runtime', '{}'::jsonb) || $2::jsonb, true),
+           completed_at = now(), updated_at = now()
+       WHERE id = $1 AND status = ANY($3::text[])
+       RETURNING batch_id
+     ), batch AS (
+       UPDATE ${dependencies.qname('video_render_batches')}
+       SET status = 'cancelled', updated_at = now()
+       WHERE id IN (SELECT batch_id FROM cancelled)
+     )
+     SELECT count(*)::int AS cancelled FROM cancelled`,
+    [jobId, patch, ACTIVE_STATUS_LIST]
   );
-  await dependencies.client.query(
-    `UPDATE ${dependencies.qname('video_render_batches')}
-     SET status = 'cancelled', updated_at = now()
-     WHERE id = $1`,
-    [current.batch_id]
-  );
+  if (!(Number(result.rows?.[0]?.cancelled) > 0)) {
+    const latest = await getVideoFactoryJob(jobId, dependencies);
+    return {
+      statusCode: 409,
+      body: { success: false, error: `Job cannot be cancelled from status ${latest?.status || 'unknown'}.` }
+    };
+  }
 
   return {
     statusCode: 200,
