@@ -1,9 +1,8 @@
 name: Node 24 render worker DEV test render
 
 # DEV only. Approved by Dean 2026-12-02 as the final Node 24 test.
-# Retries one short existing DEV Video Factory job (long-title 3:4, ~15s) on the
-# freshly deployed Node 24 worker (task def :31), waits for any active job first,
-# then downloads and probes the output. Nothing is published.
+# Read-only: checks the DEV render that ran on the new Node 24 worker (task def :31),
+# downloads and probes its output. Starts nothing, publishes nothing.
 
 on:
   push:
@@ -18,13 +17,10 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 75
     env:
       API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
       ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
-      JOB_ID: ed85c085-40d8-425c-90af-3385821a1e34
-      RESULT_PATH: /tmp/vf-node24/RESULT.md
-      OUTPUT_DIR: /tmp/vf-node24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,16 +31,48 @@ jobs:
           node-version: '24'
       - name: Install ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-      - name: Retry, render and validate
-        run: node radio-api/scripts/retry-video-factory-long-title-3x4.mjs
-      - name: Result
-        if: always()
+      - name: Check the render that ran on the new worker (read-only)
+        env:
+          WATCH_JOB_ID: 4ddca936-9f3a-4935-9c3d-d433404588ae
         run: |
-          cat /tmp/vf-node24/RESULT.md || true
-          jq '{status,retried_job_id,final_status,final_error_message,width,height,duration_seconds,audio_streams,downloaded_bytes,task_def:(.final_runtime.ecs_task_definition_arn // .final_runtime.task_definition_arn // null),heartbeat:(.final_runtime.last_heartbeat_at // null),attempt:(.final_runtime.attempt_id // null)}' /tmp/vf-node24/manifest.json || true
+          set -uo pipefail
+          mkdir -p /tmp/vf-node24
+          for i in $(seq 1 240); do
+            curl -sS --max-time 45 -H 'accept: application/json' -H "x-admin-token: ${ADMIN_TOKEN}" \
+              "${API_BASE}/admin/video-factory/jobs/${WATCH_JOB_ID}" -o /tmp/job.json
+            st=$(jq -r '.job.status' /tmp/job.json)
+            echo "$(date -u +%H:%M:%S) $st $(jq -r '.job.render_recipe.runtime.progress_percent // ""' /tmp/job.json)%"
+            case "$st" in completed|failed|cancelled) break;; esac
+            sleep 15
+          done
+          jq '{id:.job.id,song:.job.song_title,batch:.job.batch_name,status:.job.status,error:.job.error_message,created:.job.created_at,completed:.job.completed_at,output:.job.output_filename,runtime:.job.render_recipe.runtime}' /tmp/job.json
+          test "$st" = completed || exit 1
+          url=$(curl -sS --max-time 45 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${WATCH_JOB_ID}/download" | jq -r '.url // empty')
+          test -n "$url" || { echo "no download url"; exit 1; }
+          curl -sS --fail --max-time 600 "$url" -o /tmp/vf-node24/out.mp4
+          ls -l /tmp/vf-node24/out.mp4
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate:format=duration,size -of json /tmp/vf-node24/out.mp4
+          d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vf-node24/out.mp4)
+          for t in 1 $(python3 -c "print(round($d/2,1))") $(python3 -c "print(round($d-1,1))"); do
+            ffmpeg -hide_banner -loglevel error -ss "$t" -i /tmp/vf-node24/out.mp4 -frames:v 1 -q:v 2 -y "/tmp/vf-node24/frame-${t}.jpg"
+          done
+          ls -l /tmp/vf-node24/*.jpg
+      - name: ECS task definition used
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+      - name: Describe task
+        continue-on-error: true
+        run: |
+          arn=$(jq -r '.job.render_recipe.runtime.ecs_task_arn // empty' /tmp/job.json)
+          aws ecs describe-tasks --cluster stashbox-video-factory-dev --tasks "$arn" --query 'tasks[0].{TaskDef:taskDefinitionArn,Started:startedAt,Stopped:stoppedAt,Exit:containers[0].exitCode,Image:containers[0].image}' --output json || true
+          aws ecs describe-task-definition --task-definition stashbox-video-factory-renderer-dev:31 --query 'taskDefinition.containerDefinitions[0].image' --output text || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: node24-test-render-frames
+          name: node24-render-frames
           path: /tmp/vf-node24/*.jpg
           if-no-files-found: ignore
