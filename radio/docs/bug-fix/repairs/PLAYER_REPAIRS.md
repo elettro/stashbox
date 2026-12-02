@@ -32,6 +32,10 @@ Check ratio selection, responsive artwork API fields, and desktop-specific runti
 
 Check desktop guards, pointer/touch event scope, and duplicate gesture listeners.
 
+### Shared song links show a generic preview (SR-BUG-0029)
+
+Crawlers never run the player, so `?song=` links can't carry per-song tags on static GitHub Pages. Share the `/radio/song/<key>/` page built by `.github/scripts/build-song-share-pages.mjs` and debug that URL in the Facebook Sharing Debugger. A GitHub "Page not found" there means the page isn't deployed yet.
+
 ## Regression checks
 
 - Play/pause and auto-advance.

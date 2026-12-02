@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-08-19T17:25:00-04:00",
+  "updated_at": "2026-12-02T14:10:00-05:00",
   "source_of_truth": "radio/docs/bug-fix/",
   "workflow": "radio/docs/bug-fix/AGENT_WORKFLOW.md",
   "bugs": [
@@ -591,6 +591,44 @@
       "record_path": "radio/docs/bug-fix/fixed/SR-BUG-0016.md",
       "repair_playbook": null,
       "future_repair": "If this returns, inspect request ordering first. Never call the login guard without the actual email/username. Preserve config prewarming, and keep credential-dependent guard/Cognito calls on submit with real credentials."
+    },
+    {
+      "id": "SR-BUG-0029",
+      "title": "Shared song links show no song artwork in social previews",
+      "status": "Closed",
+      "verification": "Preview image not yet confirmed",
+      "severity": "High",
+      "area": "Player / Share / SEO",
+      "environment": "DEV V2 (PROD rollout pending)",
+      "reported_at": "2026-12-02",
+      "fixed_at": "2026-12-02",
+      "verified_at": null,
+      "symptom": "Sharing /radio/?song=<key> to Facebook showed only 'Stashbox Radio | Streaming Player' with no song image; other networks showed the same generic card.",
+      "affected_examples": [
+        "https://stashbox.com/radio/?song=streets-of-new-york-03b-stashbox"
+      ],
+      "working_comparisons": [],
+      "root_cause": "stashbox.com is static GitHub Pages, so every ?song= link serves the same radio/index.html, which had no og:/twitter: tags; crawlers don't run the player JavaScript. Also, GITHUB_TOKEN pushes don't start pages-deploy.yml.",
+      "fix_summary": "Hourly workflow builds one static share page per song (radio/dev/song/<key>/, radio/song/<key>/) with Open Graph/Twitter tags using the 16x9 artwork (fallback 21x9, then 1x1) that forwards to the player, then starts the site deploy. DEV share buttons copy the new link; root 404.html forwards not-yet-built song links to the player. PROD pages and buttons are a follow-up.",
+      "files_changed": [
+        ".github/scripts/build-song-share-pages.mjs",
+        ".github/workflows/build-song-share-pages.yml",
+        "404.html",
+        "radio/dev/v2/v2-recovery.js",
+        "radio/dev/v2/v2-share-count.js",
+        "radio/dev/v2/desktop/desktop-share-isolation.js"
+      ],
+      "commits": [
+        "1073ec49e2f95df9f90154b10f9e6d67d87d0d1b",
+        "03d92069bc00370ff9e20ad2c6ef9eaac79ff319"
+      ],
+      "related_bugs": [
+        "SR-BUG-0005",
+        "SR-BUG-0020"
+      ],
+      "record_path": "radio/docs/bug-fix/closed/SR-BUG-0029.md",
+      "repair_playbook": "radio/docs/bug-fix/repairs/PLAYER_REPAIRS.md",
+      "future_repair": "Debug the /radio/song/<key>/ URL in the Facebook Sharing Debugger. GitHub 404 means not deployed: check the file on main and the latest Pages deploy run. Wrong image: check /radio/songs/<key>/artwork-images and re-run Build Song Share Pages."
     }
   ]
 }
