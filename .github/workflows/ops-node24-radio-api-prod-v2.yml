@@ -1,0 +1,114 @@
+name: Upgrade stashbox-radio-api-prod-v2 to Node 24 (PROD)
+
+# PROD. Approved by Dean in the project thread on 2026-12-02 16:39 UTC.
+# Changes only the runtime of stashbox-radio-api-prod-v2 from nodejs22.x to nodejs24.x.
+# Code, handler, environment and config are untouched. Runs the production smoke
+# contract before and after; switches back to nodejs22.x if the update or smoke fails.
+# Runs only on pushes to this ops branch.
+
+on:
+  push:
+    branches:
+      - ops/node24-radio-api-prod-v2
+    paths:
+      - '.github/workflows/ops-node24-radio-api-prod-v2.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-node24-radio-api-prod-v2
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_REGION: us-east-1
+      FN: stashbox-radio-api-prod-v2
+      API: https://je3zud66nb.execute-api.us-east-1.amazonaws.com/prod-v2
+    steps:
+      - name: Write smoke script
+        run: |
+          cat > /tmp/smoke.sh <<'SMOKE'
+          set -euo pipefail
+          auth_code=000
+          for attempt in $(seq 1 12); do
+            auth_code="$(curl -sS -o /tmp/auth-config.json -w '%{http_code}' "$API/radio/auth/config" || true)"
+            if [ "$auth_code" = '200' ]; then break; fi
+            sleep 5
+          done
+          echo "/radio/auth/config -> $auth_code"
+          test "$auth_code" = '200'
+          jq -e '.success == true and .auth.enabled == true and (.auth.user_pool_id | length > 0) and (.auth.app_client_id | length > 0)' /tmp/auth-config.json >/dev/null
+          for path in /radio/songs /radio/ad-settings /radio/ads; do
+            code="$(curl -sS -o /tmp/response.json -w '%{http_code}' "$API$path")"
+            echo "$path -> $code"
+            test "$code" = '200'
+          done
+          echo "songs returned: $(jq '(.songs // .data // .) | length' /tmp/response.json 2>/dev/null || echo '?') (last body: /radio/ads)"
+          for path in /radio/me /radio/me/preferences; do
+            code="$(curl -sS -o /tmp/response.json -w '%{http_code}' "$API$path")"
+            echo "$path -> $code"
+            test "$code" = '401' -o "$code" = '403'
+          done
+          echo 'Production V2 smoke: PASS'
+          SMOKE
+
+      - name: Baseline smoke (before change)
+        run: bash /tmp/smoke.sh
+
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Record state before
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = "656260749296"
+          aws lambda get-function-configuration --function-name "$FN" --output json \
+            | jq '{FunctionName,Runtime,Handler,CodeSha256,RevisionId,LastModified,State,LastUpdateStatus,Architectures,MemorySize,Timeout}' | tee /tmp/before.json
+          test "$(jq -r .Runtime /tmp/before.json)" = "nodejs22.x"
+          test "$(jq -r .State /tmp/before.json)" = "Active"
+          test "$(jq -r .LastUpdateStatus /tmp/before.json)" = "Successful"
+          echo "REV=$(jq -r .RevisionId /tmp/before.json)" >> "$GITHUB_ENV"
+          echo "CODE=$(jq -r .CodeSha256 /tmp/before.json)" >> "$GITHUB_ENV"
+
+      - name: Update runtime to nodejs24.x
+        id: update
+        run: |
+          set -euo pipefail
+          echo "CHANGED=1" >> "$GITHUB_ENV"
+          aws lambda update-function-configuration --function-name "$FN" \
+            --runtime nodejs24.x --revision-id "$REV" --query '{Runtime:Runtime,LastUpdateStatus:LastUpdateStatus}' --output json
+          aws lambda wait function-updated --function-name "$FN"
+
+      - name: Verify state after
+        run: |
+          set -euo pipefail
+          aws lambda get-function-configuration --function-name "$FN" --output json \
+            | jq '{FunctionName,Runtime,Handler,CodeSha256,RevisionId,LastModified,State,LastUpdateStatus}' | tee /tmp/after.json
+          test "$(jq -r .Runtime /tmp/after.json)" = "nodejs24.x"
+          test "$(jq -r .State /tmp/after.json)" = "Active"
+          test "$(jq -r .LastUpdateStatus /tmp/after.json)" = "Successful"
+          test "$(jq -r .CodeSha256 /tmp/after.json)" = "$CODE"
+
+      - name: Smoke after change
+        run: |
+          sleep 10
+          bash /tmp/smoke.sh
+
+      - name: Roll back to nodejs22.x on failure
+        if: failure() && env.CHANGED == '1'
+        run: |
+          set -euo pipefail
+          aws lambda update-function-configuration --function-name "$FN" --runtime nodejs22.x \
+            --query '{Runtime:Runtime,LastUpdateStatus:LastUpdateStatus}' --output json
+          aws lambda wait function-updated --function-name "$FN"
+          aws lambda get-function-configuration --function-name "$FN" --query '{Runtime:Runtime,State:State,LastUpdateStatus:LastUpdateStatus}' --output json
+          echo "ROLLED BACK to nodejs22.x"
+          bash /tmp/smoke.sh || true
