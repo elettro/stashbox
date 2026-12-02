@@ -133,7 +133,7 @@ jobs:
               --capabilities CAPABILITY_NAMED_IAM \
               --no-fail-on-empty-changeset \
               --parameter-overrides \
-                ImageUri=public.ecr.aws/docker/library/node:22-bookworm-slim \
+                ImageUri=public.ecr.aws/docker/library/node:24-bookworm-slim \
                 ApiLambdaRoleName="${API_LAMBDA_ROLE_NAME}" \
                 ApiLambdaVpcId="${API_LAMBDA_VPC_ID}" \
                 ApiLambdaSecurityGroupId="${API_LAMBDA_SECURITY_GROUP_ID}" \
