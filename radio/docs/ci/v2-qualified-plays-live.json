@@ -1,40 +1,8 @@
 {
-  "v2_qualified_plays_live": "PASS",
-  "source_commit": "46f9af64b1d7fa21e0b381c5d4ab401613a63487",
-  "workflow_run_id": "37469283777",
-  "tested_at_utc": "2026-10-06T13:16:43.150Z",
-  "chosen": {
-    "songKey": "freedom-street-002b-stashbox",
-    "songTitle": "Freedom Street (live)"
-  },
-  "results": [
-    {
-      "name": "mobile",
-      "ok": true,
-      "build": "mobile-playstats1-20260822-titlemode2-adscms9-cadenceguard1-fitguard1-offlineaudio3-offlinededupe1-profileoverlay1-profilefavorites2-profilequeue4-shoprandom2",
-      "songKey": "freedom-street-002b-stashbox",
-      "songTitle": "Freedom Street (live)",
-      "beforeTotal": 356,
-      "afterTotal": 357,
-      "qualifyingRequestCount": 1,
-      "qualifyingResponseCount": 1,
-      "persistAttempts": 1,
-      "persistSuccesses": 1,
-      "error": ""
-    },
-    {
-      "name": "desktop",
-      "ok": true,
-      "build": "desktop-clean-20260905-shoprandom2-adscms10-cadenceguard3-fitguard4-fitfull5-profileoverlay1-profilequeue1-profilebridge2-playstats7-ranktooltip1-centeredtransport1-sharecurrent2-likestate2-vecstall2-frameheartbeat1-veccontinuity5-playtimeout1-shuffleall2-hotkeys4-notificationsrepair4-profilefavorites2-controls2-profilequeue4",
-      "songKey": "freedom-street-002b-stashbox",
-      "songTitle": "Freedom Street (live)",
-      "beforeTotal": 357,
-      "afterTotal": 358,
-      "qualifyingRequestCount": 1,
-      "qualifyingResponseCount": 1,
-      "persistAttempts": 1,
-      "persistSuccesses": 1,
-      "error": ""
-    }
-  ]
+  "v2_qualified_plays_live": "FAIL",
+  "source_commit": "1073ec49e2f95df9f90154b10f9e6d67d87d0d1b",
+  "workflow_run_id": "46947221525",
+  "tested_at_utc": "2026-12-02T19:05:50.784Z",
+  "chosen": null,
+  "results": []
 }
