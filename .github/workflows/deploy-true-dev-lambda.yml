@@ -42,6 +42,18 @@ jobs:
     name: Test, deploy, and verify TRUE DEV
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       EXPECTED_FUNCTION: stashbox-radio-api-dev-v2
       API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
@@ -105,6 +117,8 @@ jobs:
           node --check radio-api/video-factory/recipe.mjs
 
       - name: Run backend regression tests
+        env:
+          VIDEO_FACTORY_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: |
           set -euo pipefail
           node --test radio-api/tests/user-accounts-foundation.test.mjs
@@ -115,6 +129,8 @@ jobs:
           node --test radio-api/tests/notification-activity-feed.test.mjs
           node --test radio-api/tests/personalized-notifications.test.mjs
           node --test radio-api/tests/video-factory-foundation.test.mjs
+          node --test radio-api/tests/video-factory-render-control.test.mjs
+          node --test radio-api/tests/video-factory-render-recovery.test.mjs
 
       - name: Download and validate DEV Cognito JWKS
         run: |

@@ -11,7 +11,9 @@ import {
   completeVideoFactoryJob,
   getVideoFactorySignedAsset,
   launchVideoFactoryJob,
-  reconcileStaleVideoFactoryJobs,
+  getActiveVideoFactoryJob,
+  getStaleRenderMinutes,
+  reconcileStaleVideoFactoryJobsSafely,
   updateVideoFactoryWorkerStatus
 } from './render-control.mjs';
 import { recoverStalePendingJobs } from './stale-jobs.mjs';
@@ -86,6 +88,23 @@ export async function handleAdminVideoFactoryRoute(event, dependencies = {}) {
     return dependencies.response(200, infrastructure);
   }
 
+  if (route.isRoute && route.resource === 'active' && !route.jobId) {
+    if (method === 'OPTIONS') return dependencies.response(204, {});
+    await dependencies.requireAdmin(event);
+    if (method !== 'GET') return dependencies.response(404, { success: false, error: 'Not found.' });
+    await ensureVideoFactoryStorage(dependencies);
+    const reconciliation = await reconcileStaleVideoFactoryJobsSafely(dependencies);
+    const jobs = await getActiveVideoFactoryJob(dependencies);
+    return dependencies.response(200, {
+      success: true,
+      active_job: jobs[0] || null,
+      active_jobs: jobs,
+      stale_after_minutes: getStaleRenderMinutes(dependencies.env || process.env),
+      server_time: new Date().toISOString(),
+      reconciliation
+    });
+  }
+
   const action = route.action;
   const actionRoute = route.isRoute && route.resource === 'jobs' && route.jobId && action;
 
@@ -93,7 +112,7 @@ export async function handleAdminVideoFactoryRoute(event, dependencies = {}) {
     if (route.isRoute && route.resource === 'jobs' && !route.jobId && method === 'GET') {
       await dependencies.requireAdmin(event);
       await ensureVideoFactoryStorage(dependencies);
-      await reconcileStaleVideoFactoryJobs(dependencies);
+      await reconcileStaleVideoFactoryJobsSafely(dependencies);
     }
     return handleFoundationRoute(event, dependencies);
   }

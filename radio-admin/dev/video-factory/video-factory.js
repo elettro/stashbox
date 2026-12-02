@@ -6,6 +6,9 @@
     || 'https://je3zud66nb.execute-api.us-east-1.amazonaws.com/prod-v2';
   const JOBS_URL = `${API_ROOT}/admin/video-factory/jobs`;
   const SUMMARY_URL = `${API_ROOT}/admin/video-factory/summary`;
+  const ACTIVE_URL = `${API_ROOT}/admin/video-factory/active`;
+  const POLL_BASE_MS = 8000;
+  const POLL_MAX_MS = 60000;
   const SONGS_URL = `${CONTENT_API_ROOT}/radio/songs`;
   const TOKEN_STORAGE_KEY = 'stashbox_admin_token_dev';
   const SOCIAL_API_BASE = 'https://tnrca1ff32.execute-api.us-east-1.amazonaws.com/dev';
@@ -18,6 +21,12 @@
     jobs: [],
     summary: {},
     pollTimer: null,
+    pollFailures: 0,
+    active: null,
+    activeLoaded: false,
+    staleAfterMinutes: 30,
+    lastRefreshAt: 0,
+    lastRefreshError: '',
     actionJobId: ''
   };
 
@@ -230,21 +239,87 @@
     return '';
   }
 
+  function minutesLabel(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return '—';
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours) return `${hours}h ${minutes}m`;
+    if (minutes) return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+    return `${seconds}s`;
+  }
+
+  function msSince(value) {
+    const time = value ? new Date(value).getTime() : NaN;
+    return Number.isFinite(time) ? Date.now() - time : NaN;
+  }
+
+  function currentActiveJob() {
+    if (state.activeLoaded) return state.active;
+    return state.jobs.find(item => ACTIVE_STATUSES.has(item.status)) || null;
+  }
+
+  function etaLabel(job, runtime, percent) {
+    const reported = Number(runtime.eta_seconds);
+    if (Number.isFinite(reported) && reported >= 0) return minutesLabel(reported * 1000);
+    const started = runtime.worker_started_at || job.started_at;
+    const elapsed = msSince(started);
+    if (!Number.isFinite(elapsed) || percent < 5 || percent >= 100) return 'Estimating…';
+    return minutesLabel((elapsed / percent) * (100 - percent));
+  }
+
   function renderActivePanel() {
     const panel = document.getElementById('activeRenderPanel');
     if (!panel) return;
-    const job = state.jobs.find(item => ACTIVE_STATUSES.has(item.status));
+    const job = currentActiveJob();
     panel.hidden = !job;
     if (!job) { panel.innerHTML = ''; return; }
+    const runtime = job.render_recipe?.runtime || {};
     const progress = progressFor(job);
-    const last = job.render_recipe?.runtime?.heartbeat_at || job.updated_at;
-    const age = Date.now() - new Date(last).getTime();
-    const elapsed = Math.max(0, Math.floor((Date.now() - new Date(job.started_at || job.created_at).getTime()) / 60000));
-    panel.innerHTML = `<h2>Active render: ${escapeHtml(job.song_title || job.song_key)}</h2>
-      <p>${escapeHtml(progress.message || job.status)} · ${progress.percent}%</p>
-      <progress style="width:100%;height:1.5rem" max="100" value="${progress.percent}" aria-label="Active render progress"></progress>
-      <p>Elapsed: ${elapsed} min · Last worker update: ${escapeHtml(formatDate(last))}</p>
-      ${age > 1800000 ? '<p role="alert">No recent worker update. Render may be abandoned. Check worker status or cancel.</p>' : ''}
+    const heartbeat = runtime.heartbeat_at || job.updated_at;
+    const heartbeatAge = msSince(heartbeat);
+    const lastProgressAge = msSince(runtime.last_progress_at || heartbeat);
+    const elapsed = msSince(job.started_at || job.created_at);
+    const staleMs = (Number(state.staleAfterMinutes) || 30) * 60000;
+    const segments = Number.isFinite(Number(runtime.segment_total)) && Number(runtime.segment_total) > 0
+      ? `${Number(runtime.segment_index) || 0} of ${Number(runtime.segment_total)}`
+      : '—';
+    let warning = '';
+    if (heartbeatAge > staleMs) {
+      warning = `<p class="vf-job-error" role="alert">No worker update for ${escapeHtml(minutesLabel(heartbeatAge))}. This render looks abandoned. The server checks ECS and releases it automatically once the worker is confirmed gone, or you can cancel it now.</p>`;
+    } else if (heartbeatAge > 120000) {
+      warning = `<p class="vf-job-error" role="status">The worker has been quiet for ${escapeHtml(minutesLabel(heartbeatAge))}. It may be stalled.</p>`;
+    } else if (lastProgressAge > 600000) {
+      warning = `<p class="vf-job-error" role="status">The worker is alive but progress has not moved for ${escapeHtml(minutesLabel(lastProgressAge))}.</p>`;
+    }
+    const refreshNote = state.lastRefreshError
+      ? `<p class="vf-job-meta" role="status">Showing the last known state. Refresh failed: ${escapeHtml(state.lastRefreshError)}. Retrying automatically.</p>`
+      : '';
+    const duration = job.duration_mode === 'full' ? 'Full song' : `${job.duration_seconds || 0}s`;
+    panel.innerHTML = `
+      <div class="vf-panel-header">
+        <h2>Active render: ${escapeHtml(job.artist || 'Unknown Artist')} · ${escapeHtml(job.song_title || job.song_key)}</h2>
+        <span class="vf-badge status-${escapeHtml(job.status)}">${escapeHtml(job.status)}</span>
+      </div>
+      <p><strong style="font-size:1.6rem">${progress.percent}%</strong> · ${escapeHtml(progress.message || job.status)}</p>
+      <progress style="width:100%;height:1.5rem" max="100" value="${progress.percent}" aria-label="Active render progress ${progress.percent}%"></progress>
+      <div class="vf-badges">
+        <span class="vf-badge">${escapeHtml(duration)}</span>
+        <span class="vf-badge">${escapeHtml(job.aspect_ratio || '')}</span>
+        <span class="vf-badge">${escapeHtml(`${job.width}×${job.height}`)}</span>
+        <span class="vf-badge">${escapeHtml(`${job.fps} FPS`)}</span>
+      </div>
+      <p class="vf-job-meta">
+        Stage: ${escapeHtml(runtime.stage || job.status)} · Segments: ${escapeHtml(segments)} ·
+        Elapsed: ${escapeHtml(minutesLabel(elapsed))} · Estimated remaining: ${escapeHtml(etaLabel(job, runtime, progress.percent))}
+      </p>
+      <p class="vf-job-meta">
+        Last worker heartbeat: ${escapeHtml(formatDate(heartbeat))} (${escapeHtml(minutesLabel(heartbeatAge))} ago) ·
+        Attempt ${escapeHtml(String(runtime.attempt_number || 1))} · Job ${escapeHtml(job.id)}
+      </p>
+      ${warning}
+      ${refreshNote}
       <div class="vf-actions">${actionButtons(job)}</div>`;
     panel.querySelectorAll('[data-job-action]').forEach(button => {
       button.addEventListener('click', () => handleJobAction(button.dataset.jobId, button.dataset.jobAction));
@@ -315,29 +390,46 @@
   function schedulePolling() {
     if (state.pollTimer) window.clearTimeout(state.pollTimer);
     state.pollTimer = null;
-    if (state.jobs.some(job => ACTIVE_STATUSES.has(job.status))) {
-      state.pollTimer = window.setTimeout(() => loadHistory({ silent: true }), 8000);
+    const active = currentActiveJob() || state.jobs.some(job => ACTIVE_STATUSES.has(job.status));
+    if (!active && !state.pollFailures) return;
+    // Back off after failures (8s, 16s, 32s, 60s max) and keep the last known state on screen.
+    const delay = Math.min(POLL_MAX_MS, POLL_BASE_MS * (2 ** Math.min(state.pollFailures, 3)));
+    state.pollTimer = window.setTimeout(() => loadHistory({ silent: true }), delay);
+  }
+
+  async function loadActive() {
+    try {
+      const body = await fetchJson(ACTIVE_URL, { headers: headers() });
+      state.active = body.active_job || null;
+      state.activeLoaded = true;
+      if (Number(body.stale_after_minutes) > 0) state.staleAfterMinutes = Number(body.stale_after_minutes);
+    } catch (error) {
+      // Older API without /active: fall back to the history list.
+      if (error.status === 404) state.activeLoaded = false;
+      else throw error;
     }
   }
 
   async function loadHistory(options = {}) {
     try {
+      await loadActive();
       const [jobsBody, summaryBody] = await Promise.all([
         fetchJson(JOBS_URL, { headers: headers() }),
         fetchJson(SUMMARY_URL, { headers: headers() })
       ]);
       state.jobs = Array.isArray(jobsBody.jobs) ? jobsBody.jobs : [];
       state.summary = summaryBody.summary || {};
-      renderSummary();
-      renderHistory();
-      schedulePolling();
+      state.pollFailures = 0;
+      state.lastRefreshError = '';
+      state.lastRefreshAt = Date.now();
     } catch (error) {
-      state.jobs = [];
-      state.summary = {};
-      renderSummary();
-      renderHistory();
+      state.pollFailures += 1;
+      state.lastRefreshError = error.message || 'Network error';
       if (!options.silent) showMessage(error.message, true);
     }
+    renderSummary();
+    renderHistory();
+    schedulePolling();
   }
 
   async function openSignedAsset(jobId, action) {
