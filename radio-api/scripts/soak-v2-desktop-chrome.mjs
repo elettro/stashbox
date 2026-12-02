@@ -63,7 +63,7 @@ try {
       const vec = window.StashboxDesktopVec2?.state?.() || null;
       const health = window.STASHBOX_DESKTOP_HEALTH?.snapshot?.() || null;
       const video = player?.querySelector('.desktop-vec2-layer.is-current video');
-      const scripts = [...document.scripts].map(s => s.src || '').filter(src => /watchdog|rescue|v2-desktop-video-runtime|v2-desktop-vec-video-start-fix|v2-media-transition-guard/.test(src));
+      const scripts = [...document.scripts].map(s => s.src || '').filter(src => /(?<!desktop-video-stall-)watchdog|rescue|v2-desktop-video-runtime|v2-desktop-vec-video-start-fix|v2-media-transition-guard/.test(src));
       return {
         at: Date.now(),
         title: String(player?.querySelector('[data-ptitle]')?.textContent || '').trim(),

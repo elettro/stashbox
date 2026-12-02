@@ -58,7 +58,7 @@ try {
     const audio = document.querySelector('#v2App [data-player]:not([hidden]) audio');
     const video = document.querySelector('#v2App [data-player]:not([hidden]) .desktop-vec2-layer.is-current video');
     const probe = document.createElement('video');
-    const legacy = [...document.scripts].map(script => script.src || '').filter(src => /watchdog|rescue|v2-desktop-video-runtime|v2-desktop-vec-video-start-fix|v2-media-transition-guard/.test(src));
+    const legacy = [...document.scripts].map(script => script.src || '').filter(src => /(?<!desktop-video-stall-)watchdog|rescue|v2-desktop-video-runtime|v2-desktop-vec-video-start-fix|v2-media-transition-guard/.test(src));
     return {
       state,
       safety,
