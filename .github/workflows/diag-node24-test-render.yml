@@ -1,0 +1,50 @@
+name: Node 24 render worker DEV test render
+
+# DEV only. Approved by Dean 2026-12-02 as the final Node 24 test.
+# Retries one short existing DEV Video Factory job (long-title 3:4, ~15s) on the
+# freshly deployed Node 24 worker (task def :31), waits for any active job first,
+# then downloads and probes the output. Nothing is published.
+
+on:
+  push:
+    branches:
+      - diag/node24-runtime-audit
+    paths:
+      - '.github/workflows/diag-node24-test-render.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
+      ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
+      JOB_ID: ed85c085-40d8-425c-90af-3385821a1e34
+      RESULT_PATH: /tmp/vf-node24/RESULT.md
+      OUTPUT_DIR: /tmp/vf-node24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          show-progress: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Retry, render and validate
+        run: node radio-api/scripts/retry-video-factory-long-title-3x4.mjs
+      - name: Result
+        if: always()
+        run: |
+          cat /tmp/vf-node24/RESULT.md || true
+          jq '{status,retried_job_id,final_status,final_error_message,width,height,duration_seconds,audio_streams,downloaded_bytes,task_def:(.final_runtime.ecs_task_definition_arn // .final_runtime.task_definition_arn // null),heartbeat:(.final_runtime.last_heartbeat_at // null),attempt:(.final_runtime.attempt_id // null)}' /tmp/vf-node24/manifest.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: node24-test-render-frames
+          path: /tmp/vf-node24/*.jpg
+          if-no-files-found: ignore
