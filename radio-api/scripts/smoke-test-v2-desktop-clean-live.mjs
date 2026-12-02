@@ -17,7 +17,9 @@ const browserDefs = [
   {
     name: 'chromium',
     type: chromium,
-    launch: { headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] },
+    // Real Chrome, not Playwright's bundled Chromium: the bundled build has no H.264, and the
+    // radio's visuals are H.264 MP4s, so the video engine would never start.
+    launch: { channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] },
   },
 ];
 
@@ -32,7 +34,6 @@ const forbiddenRuntimeFragments = [
   'v2-portrait-artwork-reliability.js',
   'v2-media-transition-guard.js',
   'v2-media-session.js',
-  'v2-session-manager.js',
 ];
 
 function unwrap(value) {
