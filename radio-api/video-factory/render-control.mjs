@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   DescribeClustersCommand,
   DescribeTaskDefinitionCommand,
+  DescribeTasksCommand,
   ECSClient,
   RunTaskCommand,
   StopTaskCommand
@@ -166,6 +167,49 @@ export async function checkVideoFactoryInfrastructure(dependencies = {}) {
   };
 }
 
+// Only reclaim an old reservation after ECS confirms the worker is gone.
+export async function reconcileStaleVideoFactoryJobs(dependencies) {
+  const { client, qname } = dependencies;
+  const candidates = await client.query(
+    `SELECT id, batch_id, status, updated_at, render_recipe FROM ${qname('video_render_jobs')}
+     WHERE status = ANY($1::text[]) AND updated_at < now() - interval '30 minutes'`,
+    [Array.from(ACTIVE_STATUSES)]
+  );
+  if (!candidates.rowCount) return;
+  const config = dependencies.renderConfig || getRenderInfrastructureConfig(dependencies.env || process.env);
+  const ecs = dependencies.ecsClient || new ECSClient({ region: process.env.AWS_REGION || 'us-east-1' });
+  for (const job of candidates.rows) {
+    const arn = stringValue(job.render_recipe?.runtime?.ecs_task_arn);
+    // Missing ARN is ambiguous (launch might have succeeded before persistence).
+    // Fail closed rather than permit concurrent workers.
+    if (!arn) continue;
+    let result;
+    try {
+      result = await ecs.send(new DescribeTasksCommand({ cluster: config.cluster, tasks: [arn] }));
+    } catch (error) {
+      console.warn('Video Factory reconciliation could not verify worker', job.id, error.message);
+      continue;
+    }
+    const stopped = result.tasks?.some(task => task.taskArn === arn && task.lastStatus === 'STOPPED');
+    const missing = result.failures?.some(failure => failure.arn === arn && failure.reason === 'MISSING');
+    if (!stopped && !missing) continue;
+    const message = 'Abandoned render: ECS worker stopped or no longer exists. Retry to render again.';
+    const recipe = runtimeRecipe(job.render_recipe, { status_message: message, recovered_at: new Date().toISOString() });
+    await client.query(
+      `WITH recovered AS (
+         UPDATE ${qname('video_render_jobs')}
+         SET status = 'failed', error_message = $2, render_recipe = $3::jsonb,
+             completed_at = now(), updated_at = now()
+         WHERE id = $1 AND status = $4 AND updated_at = $5
+         RETURNING batch_id
+       )
+       UPDATE ${qname('video_render_batches')} SET status = 'failed', updated_at = now()
+       WHERE id IN (SELECT batch_id FROM recovered)`,
+      [job.id, message, JSON.stringify(recipe), job.status, job.updated_at]
+    );
+  }
+}
+
 async function reserveJobForLaunch(jobId, { client, qname }) {
   await client.query('BEGIN');
   try {
@@ -184,6 +228,7 @@ async function reserveJobForLaunch(jobId, { client, qname }) {
       return { statusCode: 409, error: `Job cannot start from status ${job.status}.` };
     }
 
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [qname('video_render_jobs')]);
     const activeResult = await client.query(
       `SELECT id, status FROM ${qname('video_render_jobs')}
        WHERE id <> $1 AND status = ANY($2::text[])
@@ -235,6 +280,7 @@ async function reserveJobForLaunch(jobId, { client, qname }) {
 export async function launchVideoFactoryJob(jobId, dependencies = {}) {
   const config = dependencies.renderConfig || getRenderInfrastructureConfig(dependencies.env || process.env);
   const input = buildRunTaskInput({ id: jobId }, config);
+  await reconcileStaleVideoFactoryJobs(dependencies);
   const reservation = await reserveJobForLaunch(jobId, dependencies);
   if (reservation.error) return reservation;
 
