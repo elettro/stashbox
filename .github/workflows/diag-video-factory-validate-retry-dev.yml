@@ -19,12 +19,26 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
       ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
       JOB_ID: 15f6e17a-dea8-465a-a1a9-2d61f4cf276b
     steps:
+      - name: Wait for any render already in progress to finish (logging its heartbeats)
+        run: |
+          set -uo pipefail
+          START=$(date +%s); LAST=""
+          while true; do
+            BODY=$(curl -sS --max-time 30 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/active" || echo '{}')
+            ACTIVE=$(printf '%s' "$BODY" | jq -r '.active_job.id // ""')
+            [ -z "$ACTIVE" ] && { echo "No active render."; break; }
+            LINE=$(printf '%s' "$BODY" | jq -r '.active_job | "\(.id) \(.song_title) | \(.status) | \(.render_recipe.runtime.progress_percent // 0)% | stage \(.render_recipe.runtime.stage // "") | seg \(.render_recipe.runtime.segment_index // "-")/\(.render_recipe.runtime.segment_total // "-") | attempt \(.render_recipe.runtime.attempt_id // "-") | heartbeat \(.render_recipe.runtime.heartbeat_at // "-")"')
+            [ "$LINE" != "$LAST" ] && { echo "$(date -u +%H:%M:%S) $LINE"; LAST="$LINE"; }
+            [ $(( $(date +%s) - START )) -gt 3600 ] && { echo "Another render is still active after 60 min."; exit 1; }
+            sleep 10
+          done
+
       - name: Confirm no render is active and the job is failed (retryable)
         run: |
           set -euo pipefail
