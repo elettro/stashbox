@@ -1,0 +1,90 @@
+name: Watch next Video Factory render on the new worker (DEV)
+
+# Read-only watcher. Waits for Dean to start a render from the page, follows it,
+# measures heartbeat gaps, then inspects the MP4. Never launches or cancels anything.
+# The /active endpoint it polls runs stale-render reconciliation (approved behavior).
+on:
+  push:
+    branches:
+      - diag/video-factory-stale-render-dev
+    paths:
+      - '.github/workflows/diag-video-factory-watch-next-render-dev.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
+      ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
+    steps:
+      - name: Wait for a render to start (up to 4 hours)
+        run: |
+          set -uo pipefail
+          START=$(date +%s)
+          while true; do
+            BODY=$(curl -sS --max-time 30 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/active" || echo '{}')
+            JOB=$(printf '%s' "$BODY" | jq -r '.active_job.id // ""')
+            if [ -n "$JOB" ]; then
+              echo "JOB_ID=${JOB}" >> "$GITHUB_ENV"
+              printf '%s' "$BODY" | jq '.active_job | {id, artist, song_title, status, duration_mode, aspect_ratio, width, height, fps, attempt: .render_recipe.runtime.attempt_id, task: .render_recipe.runtime.ecs_task_arn}'
+              break
+            fi
+            [ $(( $(date +%s) - START )) -gt 14400 ] && { echo "No render started within 4 hours."; exit 1; }
+            sleep 20
+          done
+
+      - name: Follow the render and measure heartbeat gaps
+        run: |
+          set -uo pipefail
+          START=$(date +%s); LAST=""; LAST_HB=""; LAST_HB_AT=$(date +%s); MAX_GAP=0; MAX_GAP_STAGE=""
+          while true; do
+            BODY=$(curl -sS --max-time 30 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}" || echo '{}')
+            LINE=$(printf '%s' "$BODY" | jq -r '.job | "\(.status) | \(.render_recipe.runtime.progress_percent // 0)% | stage \(.render_recipe.runtime.stage // "") | seg \(.render_recipe.runtime.segment_index // "-")/\(.render_recipe.runtime.segment_total // "-") | \(.render_recipe.runtime.status_message // "")"' 2>/dev/null || echo "fetch failed")
+            HB=$(printf '%s' "$BODY" | jq -r '.job.render_recipe.runtime.heartbeat_at // ""' 2>/dev/null)
+            STAGE=$(printf '%s' "$BODY" | jq -r '.job.render_recipe.runtime.stage // ""' 2>/dev/null)
+            NOW=$(date +%s)
+            if [ -n "$HB" ] && [ "$HB" != "$LAST_HB" ]; then LAST_HB="$HB"; LAST_HB_AT=$NOW; fi
+            if [ -n "$LAST_HB" ]; then GAP=$(( NOW - LAST_HB_AT )); if [ $GAP -gt $MAX_GAP ]; then MAX_GAP=$GAP; MAX_GAP_STAGE="$STAGE"; fi; fi
+            if [ "$LINE" != "$LAST" ]; then echo "$(date -u +%H:%M:%S) +$(( NOW - START ))s  $LINE | heartbeat $HB"; LAST="$LINE"; fi
+            STATUS=$(printf '%s' "$BODY" | jq -r '.job.status // ""' 2>/dev/null)
+            case "$STATUS" in
+              completed) printf '%s' "$BODY" > /tmp/final.json; break;;
+              failed|cancelled|archived) printf '%s' "$BODY" | jq '.job | {status, error_message, runtime: .render_recipe.runtime}'; echo "Render ended as ${STATUS}."; exit 1;;
+            esac
+            [ $(( NOW - START )) -gt 5400 ] && { echo "Render still running after 90 min."; exit 1; }
+            sleep 10
+          done
+          echo "Longest time without a new heartbeat (10s polling): ${MAX_GAP}s (stage: ${MAX_GAP_STAGE})"
+          jq '.job | {status, started_at, completed_at, outputs: [.outputs[]? | {s3_key, file_size_bytes, duration_seconds, width, height}], runtime: .render_recipe.runtime}' /tmp/final.json
+          jq -e '(.job.render_recipe.runtime.attempt_id | length > 0) and (.job.render_recipe.runtime.worker_started_at | length > 0)' /tmp/final.json
+          test "$MAX_GAP" -le 75
+
+      - name: Check lock released
+        run: |
+          set -euo pipefail
+          curl -sS -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/active" | jq '{active: (.active_job.id // null)}'
+
+      - name: Download via signed URLs and inspect the MP4
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --fix-missing ffmpeg >/dev/null
+          for ACTION in preview download thumbnail; do
+            CODE=$(curl -sS -o /tmp/$ACTION.json -w '%{http_code}' -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs/${JOB_ID}/${ACTION}")
+            echo "$ACTION signed URL: HTTP ${CODE} expires_in=$(jq -r '.expires_in_seconds // ""' /tmp/$ACTION.json)"
+          done
+          curl -sS -D /tmp/preview.headers -r 0-1023 -o /dev/null "$(jq -r .url /tmp/preview.json)"
+          grep -iE '^(HTTP|content-type|content-disposition|content-range)' /tmp/preview.headers
+          curl -sS -D /tmp/dl.headers -o /tmp/out.mp4 "$(jq -r .url /tmp/download.json)"
+          grep -iE '^(content-type|content-disposition|content-length)' /tmp/dl.headers
+          ls -l /tmp/out.mp4
+          ffprobe -v error -show_entries format=duration,size,format_name:stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration -of json /tmp/out.mp4 | tee /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="video" and .width==1080 and .height==1920 and .r_frame_rate=="30/1")] | length == 1' /tmp/probe.json
+          jq -e '[.streams[] | select(.codec_type=="audio")] | length >= 1' /tmp/probe.json
+          echo "--- audio loudness (silence check) ---"
+          ffmpeg -hide_banner -nostats -i /tmp/out.mp4 -vn -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume'
+          echo "--- frame samples ---"
+          for T in 5 60 120; do ffmpeg -v error -ss $T -i /tmp/out.mp4 -frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YAVG -f null - 2>&1 | grep YAVG || true; done
