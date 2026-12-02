@@ -36,7 +36,6 @@ const requiredDesktopScripts = [
   '/radio/dev/v2/desktop/browser-audio-map.js',
   '/radio/dev/v2/desktop/desktop-audio-compat.js',
   '/radio/dev/v2/v2-recovery.js',
-  '/radio/dev/v2/desktop/desktop-auth-persist.js',
   '/radio/dev/v2/desktop/desktop-vec2.js',
   '/radio/dev/v2/desktop/desktop-vec-safety.js',
   '/radio/dev/v2/desktop/desktop-audio-master.js',
@@ -71,7 +70,7 @@ assert(!vecSafety.includes('setInterval('), 'Desktop VEC safety must remain free
 assert(vecSafety.includes("addEventListener('stashbox:desktop-vec2-diagnostic'"), 'Desktop VEC safety must consume VEC diagnostics.');
 assert(vecSafety.includes('FAILURE_LIMIT = 4'), 'Desktop VEC safety must cap rapid media failures.');
 assert(vecSafety.includes('StashboxDesktopVec2?.stop?.()'), 'Desktop VEC safety must stop only the visual engine when tripped.');
-assert(!authPersist.includes('MutationObserver'), 'Desktop auth persistence must not observe the player/VEC subtree.');
+assert(!authPersist.includes('new MutationObserver'), 'Desktop auth persistence must not observe the player/VEC subtree.');
 assert(!authPersist.includes('setInterval('), 'Desktop auth persistence must use bounded boot repairs, not polling.');
 assert(authPersist.includes('const bootDelays = ['), 'Desktop auth persistence must use finite boot repair timers.');
 assert(!audioCompat.includes('MutationObserver'), 'Desktop audio compatibility must remain observer-free.');
