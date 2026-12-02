@@ -1,0 +1,140 @@
+name: Diagnose Video Factory stale render (DEV, read-only)
+
+# Read-only diagnostics. Runs only on pushes to the diag branch below.
+# It does not call any endpoint that writes to the database, ECS, Lambda or S3.
+# Note: the job-list endpoint runs stale-render reconciliation, so it is NOT called here;
+# only the single-job GET endpoint is used.
+
+on:
+  push:
+    branches:
+      - diag/video-factory-stale-render-dev
+    paths:
+      - '.github/workflows/diag-video-factory-stale-render-dev.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AWS_REGION: us-east-1
+      EXPECTED_FUNCTION: stashbox-radio-api-dev-v2
+      API_ID: d21fbe6u80
+      API_BASE: https://d21fbe6u80.execute-api.us-east-1.amazonaws.com/dev
+      ADMIN_TOKEN: ${{ secrets.STASHBOX_DEV_ADMIN_TOKEN }}
+      STUCK_JOB_ID: 15f6e17a-dea8-465a-a1a9-2d61f4cf276b
+    steps:
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Lambda configuration
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          aws lambda get-function --function-name "$EXPECTED_FUNCTION" \
+            --query '{Name:Configuration.FunctionName,Runtime:Configuration.Runtime,LastModified:Configuration.LastModified,CodeSha256:Configuration.CodeSha256,Version:Configuration.Version,Handler:Configuration.Handler,Role:Configuration.Role,Timeout:Configuration.Timeout,Memory:Configuration.MemorySize,State:Configuration.State,LastUpdateStatus:Configuration.LastUpdateStatus,Vpc:Configuration.VpcConfig.VpcId,Arch:Configuration.Architectures,Layers:Configuration.Layers[].Arn}' \
+            --output json
+          echo "--- environment variable names (values hidden) ---"
+          aws lambda get-function-configuration --function-name "$EXPECTED_FUNCTION" \
+            --query 'keys(Environment.Variables)' --output json
+          echo "--- Video Factory env values (non-secret) ---"
+          aws lambda get-function-configuration --function-name "$EXPECTED_FUNCTION" --output json \
+            | jq '.Environment.Variables | with_entries(select(.key | test("^VIDEO_FACTORY_(ECS_|RENDER_BUCKET|OUTPUT_PREFIX|API_BASE)")))' \
+            | tee /tmp/vf-env.json
+          echo "--- aliases / versions ---"
+          aws lambda list-aliases --function-name "$EXPECTED_FUNCTION" --output table || true
+
+      - name: API Gateway integration
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          aws apigatewayv2 get-api --api-id "$API_ID" --query '{Name:Name,Protocol:ProtocolType,Endpoint:ApiEndpoint}' --output json \
+            && aws apigatewayv2 get-integrations --api-id "$API_ID" --query 'Items[].{Id:IntegrationId,Uri:IntegrationUri,Type:IntegrationType,Payload:PayloadFormatVersion}' --output table \
+            && aws apigatewayv2 get-routes --api-id "$API_ID" --query "Items[?contains(RouteKey, 'video') || contains(RouteKey, 'admin') || contains(RouteKey, 'proxy')].{Route:RouteKey,Target:Target}" --output table \
+            || aws apigateway get-resources --rest-api-id "$API_ID" --embed methods --output json | jq '[.items[] | {path, integ: (.resourceMethods // {} | to_entries | map({m: .key, uri: .value.methodIntegration.uri}))}]'
+
+      - name: Lambda role permissions for ECS
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          ROLE_ARN=$(aws lambda get-function-configuration --function-name "$EXPECTED_FUNCTION" --query Role --output text)
+          ROLE_NAME="${ROLE_ARN##*/}"
+          CLUSTER=$(jq -r '.VIDEO_FACTORY_ECS_CLUSTER // "stashbox-video-factory-dev"' /tmp/vf-env.json)
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          echo "Role: $ROLE_NAME  Cluster: $CLUSTER"
+          aws iam list-attached-role-policies --role-name "$ROLE_NAME" --output table || true
+          aws iam list-role-policies --role-name "$ROLE_NAME" --output table || true
+          for P in $(aws iam list-role-policies --role-name "$ROLE_NAME" --query 'PolicyNames[]' --output text 2>/dev/null); do
+            echo "--- inline policy: $P (ECS/PassRole statements) ---"
+            aws iam get-role-policy --role-name "$ROLE_NAME" --policy-name "$P" --output json \
+              | jq '.PolicyDocument.Statement[] | select((.Action|tostring) | test("ecs:|iam:PassRole"))'
+          done
+          echo "--- policy simulation ---"
+          aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" \
+            --action-names ecs:DescribeTasks ecs:StopTask ecs:RunTask ecs:ListTasks \
+            --resource-arns "arn:aws:ecs:${AWS_REGION}:${ACCOUNT}:task/${CLUSTER}/*" \
+            --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}' --output table || echo "simulation not permitted for this principal"
+
+      - name: Stuck job record (single-job GET, no reconciliation)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          curl --silent --show-error --max-time 45 -H 'accept: application/json' -H "x-admin-token: ${ADMIN_TOKEN}" \
+            "${API_BASE}/admin/video-factory/jobs/${STUCK_JOB_ID}" -o /tmp/job.json -w 'HTTP %{http_code}\n'
+          jq '{id: .job.id, status: .job.status, song: .job.song_title, artist: .job.artist, batch_id: .job.batch_id,
+               created_at: .job.created_at, started_at: .job.started_at, updated_at: .job.updated_at, completed_at: .job.completed_at,
+               error_message: .job.error_message, aspect: .job.aspect_ratio, size: "\(.job.width)x\(.job.height)", fps: .job.fps,
+               runtime: .job.render_recipe.runtime, outputs: (.job.outputs | length)}' /tmp/job.json || head -c 2000 /tmp/job.json
+          jq -r '.job.render_recipe.runtime.ecs_task_arn // ""' /tmp/job.json > /tmp/arn.txt || true
+
+      - name: ECS cluster and worker state
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          CLUSTER=$(jq -r '.VIDEO_FACTORY_ECS_CLUSTER // "stashbox-video-factory-dev"' /tmp/vf-env.json)
+          TD=$(jq -r '.VIDEO_FACTORY_ECS_TASK_DEFINITION // ""' /tmp/vf-env.json)
+          aws ecs describe-clusters --clusters "$CLUSTER" \
+            --query 'clusters[].{Name:clusterName,Status:status,Running:runningTasksCount,Pending:pendingTasksCount}' --output table
+          for S in RUNNING STOPPED; do
+            echo "--- $S tasks ---"
+            ARNS=$(aws ecs list-tasks --cluster "$CLUSTER" --desired-status "$S" --query 'taskArns[]' --output text)
+            if [ -n "$ARNS" ] && [ "$ARNS" != "None" ]; then
+              aws ecs describe-tasks --cluster "$CLUSTER" --tasks $ARNS --include TAGS \
+                --query 'tasks[].{Arn:taskArn,Last:lastStatus,Desired:desiredStatus,Started:startedAt,Stopped:stoppedAt,Reason:stoppedReason,TD:taskDefinitionArn,Job:tags[?key==`VideoFactoryJobId`]|[0].value}' --output table
+            fi
+          done
+          ARN=$(cat /tmp/arn.txt 2>/dev/null || true)
+          echo "--- stored ARN for stuck job: '${ARN}' ---"
+          if [ -n "$ARN" ]; then
+            aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$ARN" --include TAGS --output json \
+              | jq '{tasks: [.tasks[] | {taskArn, lastStatus, desiredStatus, stoppedReason, stoppedAt}], failures}'
+          fi
+          echo "--- task definition ---"
+          [ -n "$TD" ] && aws ecs describe-task-definition --task-definition "$TD" \
+            --query 'taskDefinition.{Arn:taskDefinitionArn,Rev:revision,Cpu:cpu,Mem:memory,TaskRole:taskRoleArn,ExecRole:executionRoleArn,Image:containerDefinitions[0].image}' --output json
+          echo "--- S3 output bucket ---"
+          B=$(jq -r '.VIDEO_FACTORY_RENDER_BUCKET // ""' /tmp/vf-env.json)
+          [ -n "$B" ] && aws s3api head-bucket --bucket "$B" && echo "bucket $B reachable"
+
+      - name: CloudWatch logs (last 48h)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          GROUP="/aws/lambda/${EXPECTED_FUNCTION}"
+          START=$(( ($(date +%s) - 172800) * 1000 ))
+          for PAT in '"reconciliation"' '"video-factory"' '?ERROR ?Error ?"Task timed out" ?AccessDenied ?InvalidParameterException'; do
+            echo "=== filter: $PAT ==="
+            aws logs filter-log-events --log-group-name "$GROUP" --start-time "$START" --filter-pattern "$PAT" \
+              --max-items 60 --query 'events[].[timestamp,message]' --output text \
+              | awk -F'\t' '{ printf "%s  %s\n", strftime("%Y-%m-%dT%H:%M:%SZ", $1/1000, 1), substr($2,1,600) }' | tail -60
+          done
+          echo "=== recent INIT / runtime lines ==="
+          aws logs filter-log-events --log-group-name "$GROUP" --start-time "$START" --filter-pattern '?INIT_START ?"Runtime.ImportModuleError"' \
+            --max-items 10 --query 'events[].message' --output text | head -20
