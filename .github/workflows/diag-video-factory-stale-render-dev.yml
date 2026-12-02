@@ -1,6 +1,6 @@
 name: Diagnose Video Factory stale render (DEV, read-only)
 
-# Read-only diagnostics. Runs only on pushes to the diag branch below.
+# Diagnostics. Read-only except the /active call, which runs stale-render reconciliation. Runs only on pushes to the diag branch below.
 # It does not call any endpoint that writes to the database, ECS, Lambda or S3.
 # Note: the job-list endpoint runs stale-render reconciliation, so it is NOT called here;
 # only the single-job GET endpoint is used.
@@ -81,6 +81,17 @@ jobs:
             --action-names ecs:DescribeTasks ecs:StopTask ecs:RunTask ecs:ListTasks \
             --resource-arns "arn:aws:ecs:${AWS_REGION}:${ACCOUNT}:task/${CLUSTER}/*" \
             --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}' --output table || echo "simulation not permitted for this principal"
+
+      - name: Post-deploy check (calls /active, which runs the approved reconciliation)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          curl --silent --show-error --max-time 45 -H 'accept: application/json' -H "x-admin-token: ${ADMIN_TOKEN}" \
+            "${API_BASE}/admin/video-factory/active" -o /tmp/active.json -w 'HTTP %{http_code}\n'
+          jq '{active_job: (.active_job | if . then {id, status, song_title} else null end), stale_after_minutes, reconciliation}' /tmp/active.json || head -c 2000 /tmp/active.json
+          echo "--- history: drafts and recent jobs ---"
+          curl --silent --show-error --max-time 45 -H "x-admin-token: ${ADMIN_TOKEN}" "${API_BASE}/admin/video-factory/jobs" -o /tmp/jobs.json -w 'HTTP %{http_code}\n'
+          jq -r '.jobs[0:12][]? | "\(.id) | \(.status) | \(.artist) - \(.song_title) | \(.duration_mode) \(.aspect_ratio) \(.width)x\(.height) \(.fps)fps | \(.created_at)"' /tmp/jobs.json
 
       - name: Stuck job record (single-job GET, no reconciliation)
         continue-on-error: true
