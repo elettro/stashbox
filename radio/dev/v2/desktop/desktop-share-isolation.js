@@ -139,9 +139,10 @@
   }
 
   function songUrl(song) {
-    const url = new URL(SHARE_ROOT, location.origin);
-    if (song?.key) url.searchParams.set('song', song.key);
-    return url.toString();
+    // Song share pages carry per-song preview tags (artwork, title) for social
+    // crawlers, then forward people to the player.
+    if (song?.key) return new URL(`/radio/dev/song/${encodeURIComponent(song.key)}/`, location.origin).toString();
+    return new URL(SHARE_ROOT, location.origin).toString();
   }
 
   function ensureToast() {

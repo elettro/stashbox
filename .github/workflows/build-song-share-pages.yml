@@ -1,0 +1,90 @@
+name: Build Song Share Pages
+
+# Builds one static page per Radio song with Open Graph / Twitter tags so
+# shared song links show the song's 16x9 artwork on Facebook, X, LinkedIn,
+# iMessage, WhatsApp and Slack. Reads only public GET routes of the Radio API.
+#
+# DEV:  radio/dev/song/<song_key>/  -> forwards to /radio/dev/v2/?song=<song_key>
+# PROD: radio/song/<song_key>/      -> forwards to /radio/?song=<song_key>
+#
+# The hourly schedule builds DEV only. PROD runs only when started by hand with
+# target "prod" or "both", until PROD is approved and added to SCHEDULED_TARGETS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which share pages to build'
+        type: choice
+        options: [dev, prod, both]
+        default: dev
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-song-share-pages
+  cancel-in-progress: false
+
+env:
+  SCHEDULED_TARGETS: dev
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Choose targets
+        id: targets
+        env:
+          INPUT_TARGET: ${{ github.event.inputs.target }}
+        run: |
+          set -euo pipefail
+          case "${INPUT_TARGET:-}" in
+            dev) targets="dev" ;;
+            prod) targets="prod" ;;
+            both) targets="dev prod" ;;
+            *) targets="$SCHEDULED_TARGETS" ;;
+          esac
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Building share pages for: $targets"
+
+      - name: Test share page builder
+        run: node --test .github/scripts/build-song-share-pages.test.mjs
+
+      - name: Build share pages
+        run: node .github/scripts/build-song-share-pages.mjs ${{ steps.targets.outputs.targets }}
+
+      - name: Publish changes
+        env:
+          TARGETS: ${{ steps.targets.outputs.targets }}
+        run: |
+          set -euo pipefail
+          paths=()
+          for t in $TARGETS; do
+            if [ "$t" = "dev" ]; then paths+=(radio/dev/song); else paths+=(radio/song); fi
+          done
+          git add -A -- "${paths[@]}"
+          if git diff --cached --quiet; then
+            echo "Share pages already up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update song share pages ($TARGETS)"
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "Could not push share page updates." >&2
+          exit 1

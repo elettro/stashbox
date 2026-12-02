@@ -441,8 +441,10 @@
 
   async function share() {
     if (!state.selected) return;
-    const url = new URL('/radio/dev/v2/', location.origin);
-    url.searchParams.set('song', state.selected.key);
+    // Song share pages carry per-song preview tags (artwork, title) for social
+    // crawlers, then forward people to this player. Built by
+    // .github/scripts/build-song-share-pages.mjs.
+    const url = new URL(`/radio/dev/song/${encodeURIComponent(state.selected.key)}/`, location.origin);
     try {
       if (navigator.share) await navigator.share({ title: state.selected.title, url: url.toString() });
       else await navigator.clipboard.writeText(url.toString());
