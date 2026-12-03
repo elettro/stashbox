@@ -7,3 +7,10 @@ export const SITE_ROOT = 'https://stashbox.com';
 
 /** Seconds of listening before a play counts, matching the web player (radio/v2-play-tracker.js). */
 export const QUALIFY_SECONDS = 10;
+
+/**
+ * Multi-Cam (film a show) ships in an update after the first App Store release
+ * (Dean, 2026-12-03). Off unless the build sets VITE_MULTICAM=1, so test builds
+ * can carry it while the release build doesn't.
+ */
+export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';

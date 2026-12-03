@@ -12,6 +12,15 @@ Songs stream as 320 kbps MP3s. Until prod `/radio/songs` returns `audio_stream_u
 
 Plays count after 10 seconds of listening, like the website, and go to `POST /radio/track` with `source: mobile_app` and `device_type: ios` or `android` (`src/lib/tracker.ts`).
 
+## Multi-Cam (film a show)
+
+Listeners turn their phone into one of the band's cameras (Shows tab → *Film the show*). Shows, the band's *Start song* cue and the clips live in Elettro OS MultiCam (elettro/elettro-brand-os, `docs/multicam/ELETTRO-MULTICAM-SPEC.md`). The app calls `https://os.elettro.com/api/multicam/app` with the listener's Stashbox access token (`src/lib/multicam.ts`; override with `VITE_MULTICAM_API`).
+
+- **Off unless the build sets `VITE_MULTICAM=1`.** It ships in an update after the first App Store release; test builds can turn it on.
+- **Camera:** `@capgo/camera-preview` behind the web view (HEVC, HD or 4K, stabilization). While the camera is open the app polls the cue about once a second, corrects for the phone's clock, counts down and records; *Stop* on the host page stops it. Exact sync happens in the edit, by sound.
+- **Uploads:** `src/lib/multicam-uploads.ts`. Each clip is copied to `Library/multicam/`, then sent as one signed PUT by `@capgo/capacitor-uploader` (iOS background `URLSession`), so it keeps going with the phone locked. The queue is saved and resumes when the app opens.
+- **Camera roll:** `@capawesome/capacitor-file-picker` (`pickVideos`).
+
 ## Develop
 
 ```
