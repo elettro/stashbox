@@ -11,11 +11,13 @@ import { LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
+import { counts } from './lib/counts';
 
 type Tab = 'radio' | 'search' | 'library';
 
 export function App() {
   const [songs, setSongs] = useState<Song[]>([]);
+  useEffect(() => counts.seed(songs), [songs]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('radio');

@@ -3,7 +3,9 @@ import { Share } from '@capacitor/share';
 import { useEffect, useState } from 'react';
 import { SITE_ROOT } from '../lib/config';
 import { player } from '../lib/player';
-import { useAccount, usePlayer } from '../hooks';
+import { useAccount, useCounts, usePlayer } from '../hooks';
+import { counts, formatCount } from '../lib/counts';
+import { Capacitor } from '@capacitor/core';
 import { account } from '../lib/account';
 import type { Song } from '../lib/catalog';
 import { HeartIcon, PlusIcon } from './Icons2';
@@ -31,6 +33,7 @@ export function NowPlaying({
   const state = usePlayer();
   const accountState = useAccount();
   const song = state.queue[state.index];
+  const songCounts = useCounts(song);
   const [scrub, setScrub] = useState<number | null>(null);
   useEffect(() => setScrub(null), [song?.key]);
   if (!song) return null;
@@ -39,12 +42,29 @@ export function NowPlaying({
   const signedIn = accountState.status === 'signed-in';
   const liked = signedIn && accountState.likes.has(song.key);
   const position = scrub ?? state.position;
-  const share = () =>
-    Share.share({
-      title: `${song.title} by ${song.artist}`,
-      text: `Listen to ${song.title} by ${song.artist} on Stashbox Radio`,
-      url: `${SITE_ROOT}/radio/song/${encodeURIComponent(song.key)}/`
-    }).catch(() => undefined);
+  const source = Capacitor.isNativePlatform() ? 'mobile_app' : 'mobile_app_preview';
+  const like = async () => {
+    if (!signedIn) return onRequireSignIn();
+    try {
+      await account.toggleLike(song);
+      // Public count only goes up, like the website.
+      if (!liked) void counts.like(song, source);
+    } catch {
+      /* toggleLike already rolled back */
+    }
+  };
+  const share = async () => {
+    try {
+      await Share.share({
+        title: `${song.title} by ${song.artist}`,
+        text: `Listen to ${song.title} by ${song.artist} on Stashbox Radio`,
+        url: `${SITE_ROOT}/radio/song/${encodeURIComponent(song.key)}/`
+      });
+    } catch {
+      return; // cancelled or unavailable: don't count it
+    }
+    void counts.share(song, source);
+  };
 
   return (
     <section className={`now-playing${open ? ' is-open' : ''}`} aria-hidden={!open} aria-label="Now playing">
@@ -63,14 +83,21 @@ export function NowPlaying({
           <h2>{song.title}</h2>
           <p>{song.artist}</p>
         </div>
-        <button
-          className={`icon-button like-button${liked ? ' is-liked' : ''}`}
-          onClick={() => (signedIn ? account.toggleLike(song).catch(() => undefined) : onRequireSignIn())}
-          aria-label={liked ? 'Unlike' : 'Like'}
-          aria-pressed={liked}
-        >
-          <HeartIcon filled={liked} />
-        </button>
+        <div className="social">
+          <button
+            className={`social__button like-button${liked ? ' is-liked' : ''}`}
+            onClick={like}
+            aria-label={`${liked ? 'Unlike' : 'Like'}, ${songCounts.likes} likes`}
+            aria-pressed={liked}
+          >
+            <HeartIcon filled={liked} />
+            <span className="social__count">{formatCount(songCounts.likes)}</span>
+          </button>
+          <button className="social__button" onClick={share} aria-label={`Share, ${songCounts.shares} shares`}>
+            <ShareIcon />
+            <span className="social__count">{formatCount(songCounts.shares)}</span>
+          </button>
+        </div>
       </div>
 
       <div className="scrubber">
@@ -109,9 +136,6 @@ export function NowPlaying({
       <div className="now-playing__actions">
         <button className="pill" onClick={() => (signedIn ? onAddToPlaylist(song) : onRequireSignIn())}>
           <PlusIcon /> Playlist
-        </button>
-        <button className="pill" onClick={share}>
-          <ShareIcon /> Share
         </button>
         {song.shopUrl && (
           <button className="pill" onClick={() => Browser.open({ url: song.shopUrl })}>

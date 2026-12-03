@@ -24,6 +24,11 @@ export interface ApiSong {
   created_at?: string | null;
   total_plays?: number | null;
   total_likes?: number | null;
+  like_count?: number | null;
+  likes?: number | null;
+  total_shares?: number | null;
+  share_count?: number | null;
+  shares?: number | null;
   shop_url?: string | null;
   spotify_url?: string | null;
   apple_music_url?: string | null;
@@ -47,10 +52,12 @@ export interface Song {
   createdAt: number;
   plays: number;
   likes: number;
+  shares: number;
   shopUrl: string;
 }
 
 const clean = (value: unknown) => String(value ?? '').trim();
+const maxCount = (...values: unknown[]) => Math.max(0, ...values.map((v) => Number(v) || 0));
 
 function pathOf(url: string): string {
   try {
@@ -96,7 +103,8 @@ export function normalizeSong(row: ApiSong): Song | null {
     live: Boolean(row.live_recording),
     createdAt: Date.parse(clean(row.created_at)) || 0,
     plays: Number(row.total_plays) || 0,
-    likes: Number(row.total_likes) || 0,
+    likes: maxCount(row.total_likes, row.like_count, row.likes),
+    shares: maxCount(row.total_shares, row.share_count, row.shares),
     shopUrl: clean(row.shop_url)
   };
 }
