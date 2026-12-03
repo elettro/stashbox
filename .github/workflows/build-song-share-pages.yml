@@ -7,8 +7,11 @@ name: Build Song Share Pages
 # DEV:  radio/dev/song/<song_key>/  -> forwards to /radio/dev/v2/?song=<song_key>
 # PROD: radio/song/<song_key>/      -> forwards to /radio/?song=<song_key>
 #
-# The hourly schedule builds DEV and PROD (PROD approved by Dean 2026-12-02 for
-# Elettro OS song link posts, which link to radio/song/<song_key>/).
+# The schedule builds DEV and PROD (PROD approved by Dean 2026-12-02 for
+# Elettro OS song link posts, which link to radio/song/<song_key>/) every 4 hours
+# from 9am to 9pm New York time: 9:17am, 1:17pm, 5:17pm and 9:17pm (Dean 2026-12-02).
+# GitHub cron is UTC only, so the cron fires at both the EST and the EDT hour and
+# the "gate" job lets through only the run whose New York hour is 9, 13, 17 or 21.
 
 on:
   workflow_dispatch:
@@ -19,7 +22,7 @@ on:
         options: [dev, prod, both]
         default: dev
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 1,2,13,14,17,18,21,22 * * *'
 
 permissions:
   contents: write
@@ -35,7 +38,28 @@ env:
   SCHEDULED_TARGETS: dev prod
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Check New York time
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          hour=$(TZ=America/New_York date +%H)
+          if [ "$EVENT" != "schedule" ]; then run=true
+          else
+            case "$hour" in 09|13|17|21) run=true ;; *) run=false ;; esac
+          fi
+          echo "New York hour $hour, event $EVENT, run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
