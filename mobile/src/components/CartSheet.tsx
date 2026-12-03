@@ -7,7 +7,18 @@ export function CartSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const lines = useCart();
   const total = lines.reduce((n, l) => n + l.qty * l.price, 0);
   return (
-    <Sheet open={open} title="Cart" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Cart"
+      onClose={onClose}
+      footer={
+        lines.length > 0 && (
+          <button className="cta cart-checkout" onClick={() => Browser.open({ url: cart.checkoutUrl() })}>
+            Checkout · {formatPrice(total)}
+          </button>
+        )
+      }
+    >
       {!lines.length ? (
         <p className="notice">Your cart is empty.</p>
       ) : (
@@ -34,9 +45,6 @@ export function CartSheet({ open, onClose }: { open: boolean; onClose: () => voi
             <strong>{formatPrice(total)}</strong>
           </div>
           <p className="muted cart-note">Shipping and tax are added at checkout.</p>
-          <button className="cta cart-checkout" onClick={() => Browser.open({ url: cart.checkoutUrl() })}>
-            Checkout
-          </button>
         </>
       )}
     </Sheet>

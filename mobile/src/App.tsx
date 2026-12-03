@@ -6,6 +6,8 @@ import { Home } from './screens/Home';
 import { Search } from './screens/Search';
 import { Library } from './screens/Library';
 import { Shop } from './screens/Shop';
+import { Shows } from './screens/Shows';
+import { TicketIcon } from './components/Icons3';
 import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
@@ -15,7 +17,7 @@ import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
 import { counts } from './lib/counts';
 
-type Tab = 'radio' | 'search' | 'shop' | 'library';
+type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'library';
 
 export function App() {
   const [songs, setSongs] = useState<Song[]>([]);
@@ -62,6 +64,8 @@ export function App() {
         )}
         {tab === 'shop' ? (
           <Shop />
+        ) : tab === 'shows' ? (
+          <Shows />
         ) : error && !songs.length ? (
           <div className="empty-state">
             <h2>Offline</h2>
@@ -86,6 +90,7 @@ export function App() {
           ['radio', 'Radio', <RadioIcon key="r" />],
           ['search', 'Search', <SearchIcon key="s" />],
           ['shop', 'Shop', <BagIcon key="b" />],
+          ['shows', 'Shows', <TicketIcon key="t" />],
           ['library', 'Library', <LibraryIcon key="l" />]
         ] as const).map(([id, label, icon]) => (
           <button

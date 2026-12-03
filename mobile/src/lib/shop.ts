@@ -24,6 +24,8 @@ export interface ShopProduct {
   images: string[];
   options: { name: string; values: string[] }[];
   variants: ShopVariant[];
+  /** Publish time (ms), for newest-first. */
+  createdAt: number;
   /** Lowest available price. */
   price: number;
   available: boolean;
@@ -69,15 +71,16 @@ export function normalizeProduct(raw: Json): ShopProduct | null {
     images,
     options,
     variants,
+    createdAt: Date.parse(clean(raw.published_at || raw.created_at)) || 0,
     price: Math.min(...(available.length ? available : variants).map((v) => v.price)),
     available: available.length > 0
   };
 }
 
-export async function fetchProducts(signal?: AbortSignal): Promise<ShopProduct[]> {
+export async function fetchProducts(signal?: AbortSignal, path = '/products.json'): Promise<ShopProduct[]> {
   const out: ShopProduct[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const response = await fetch(`${SHOP_ROOT}/products.json?limit=${PAGE_SIZE}&page=${page}`, {
+    const response = await fetch(`${SHOP_ROOT}${path}?limit=${PAGE_SIZE}&page=${page}`, {
       headers: { Accept: 'application/json' },
       signal
     });
@@ -93,17 +96,90 @@ export async function fetchProducts(signal?: AbortSignal): Promise<ShopProduct[]
   return out;
 }
 
+export function newestFirst(products: ShopProduct[]): ShopProduct[] {
+  return products.slice().sort((a, b) => b.createdAt - a.createdAt);
+}
+
 let productsJob: Promise<ShopProduct[]> | null = null;
 
 /** Products for this app session, fetched once (retry after a failure). */
 export function loadProducts(): Promise<ShopProduct[]> {
   if (!productsJob) {
-    productsJob = fetchProducts();
+    // Landing page shows the newest products first.
+    productsJob = fetchProducts().then(newestFirst);
     productsJob.catch(() => {
       productsJob = null;
     });
   }
   return productsJob;
+}
+
+// ── Collections ─────────────────────────────────────────────────────
+
+export interface ShopCollection {
+  handle: string;
+  title: string;
+  image: string;
+  count: number;
+}
+
+/** Collections hidden from the row: catch-alls that just repeat the whole store. */
+const HIDDEN_COLLECTIONS = new Set(['latest-added-products', 'all', 'frontpage']);
+/** Shown first, in this order, when present. */
+const PINNED_COLLECTIONS = ['stashbox', 'reggaeland', 'music'];
+
+/** Short display name: "Waves - Surfing, Ocean…" -> "Waves". */
+export function shortTitle(title: string): string {
+  if (title.length <= 24) return title;
+  const short = title.split(/,\s| - | – /)[0].trim();
+  return short || title;
+}
+
+export function normalizeCollections(rows: Json[]): ShopCollection[] {
+  const list = rows
+    .map((c) => ({
+      handle: clean(c.handle),
+      title: shortTitle(clean(c.title)),
+      image: clean(c.image?.src),
+      count: Number(c.products_count) || 0
+    }))
+    .filter((c) => c.handle && c.count > 0 && !HIDDEN_COLLECTIONS.has(c.handle));
+  const rank = (c: ShopCollection) => {
+    const i = PINNED_COLLECTIONS.indexOf(c.handle);
+    return i === -1 ? PINNED_COLLECTIONS.length : i;
+  };
+  // Pinned first, then the rest with pictures, then the rest; A–Z within each.
+  return list.sort((a, b) => rank(a) - rank(b) || Number(!a.image) - Number(!b.image) || a.title.localeCompare(b.title));
+}
+
+let collectionsJob: Promise<ShopCollection[]> | null = null;
+
+export function loadCollections(): Promise<ShopCollection[]> {
+  if (!collectionsJob) {
+    collectionsJob = fetch(`${SHOP_ROOT}/collections.json?limit=250`, { headers: { Accept: 'application/json' } })
+      .then((r) => {
+        if (!r.ok) throw new Error(`Collections request failed (${r.status})`);
+        return r.json() as Promise<Json>;
+      })
+      .then((body) => normalizeCollections(Array.isArray(body.collections) ? body.collections : []));
+    collectionsJob.catch(() => {
+      collectionsJob = null;
+    });
+  }
+  return collectionsJob;
+}
+
+const collectionJobs = new Map<string, Promise<ShopProduct[]>>();
+
+/** One collection's products, fetched once per app session. */
+export function loadCollectionProducts(handle: string): Promise<ShopProduct[]> {
+  let job = collectionJobs.get(handle);
+  if (!job) {
+    job = fetchProducts(undefined, `/collections/${encodeURIComponent(handle)}/products.json`);
+    collectionJobs.set(handle, job);
+    job.catch(() => collectionJobs.delete(handle));
+  }
+  return job;
 }
 
 /** Category chips: types with the most products first, rest grouped under the list. */

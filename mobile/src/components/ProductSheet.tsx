@@ -18,7 +18,24 @@ export function ProductSheet({ product, onClose, onAdded }: { product: ShopProdu
     product.variants.some((v) => v.available && v.options[i] === value && product.options.every((_, j) => j === i || v.options[j] === choice[j]));
 
   return (
-    <Sheet open title="Product" onClose={onClose}>
+    <Sheet
+      open
+      title="Product"
+      onClose={onClose}
+      footer={
+        <button
+          className="cta product-add"
+          disabled={!canAdd}
+          onClick={() => {
+            if (!variant) return;
+            cart.add(product, variant);
+            onAdded();
+          }}
+        >
+          {canAdd ? 'Add to cart' : 'Not available in this combination'}
+        </button>
+      }
+    >
       <div className="product-gallery">
         {images.map((src) => (
           <img key={src} src={sized(src, 800)} alt="" className="product-gallery__img" />
@@ -50,17 +67,6 @@ export function ProductSheet({ product, onClose, onAdded }: { product: ShopProdu
         </fieldset>
       ))}
 
-      <button
-        className="cta product-add"
-        disabled={!canAdd}
-        onClick={() => {
-          if (!variant) return;
-          cart.add(product, variant);
-          onAdded();
-        }}
-      >
-        {canAdd ? 'Add to cart' : 'Not available in this combination'}
-      </button>
       <button className="link-button product-link" onClick={() => Browser.open({ url: `${SHOP_ROOT}/products/${product.handle}` })}>
         Full details on stashbox.ai
       </button>
