@@ -1,0 +1,11 @@
+node_modules/
+dist/
+ios/App/App/public/
+ios/App/Pods/
+ios/App/build/
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+android/app/src/main/assets/public/
+*.keystore
