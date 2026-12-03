@@ -16,6 +16,8 @@ const REPORT_OUTPUT = process.env.BROWSER_AUDIO_REPORT_OUTPUT || '/tmp/browser-a
 const CONCURRENCY = Math.max(1, Math.min(6, Number(process.env.BROWSER_AUDIO_CONCURRENCY || 3)));
 const TITLE_FILTER = String(process.env.BROWSER_AUDIO_TITLE_FILTER || '').trim().toLowerCase();
 const STRICT = String(process.env.BROWSER_AUDIO_STRICT || '').toLowerCase() === 'true';
+// Only build songs whose WAV path isn't in the map yet (any CDN host).
+const SKIP_MAPPED = String(process.env.BROWSER_AUDIO_SKIP_MAPPED || '').toLowerCase() === 'true';
 
 const clean = value => String(value ?? '').trim();
 const unwrap = value => {
@@ -164,6 +166,13 @@ const response = await fetch(`${API}/radio/songs?browser_audio_derivatives=${Dat
 if (!response.ok) throw new Error(`Song catalog HTTP ${response.status}`);
 const catalog = rows(await response.json());
 
+const mappedPaths = new Set();
+if (SKIP_MAPPED) {
+  for (const source of Object.keys(await readExistingMap())) {
+    try { mappedPaths.add(new URL(source).pathname); } catch (_) {}
+  }
+}
+
 const seen = new Set();
 const items = [];
 for (const song of catalog) {
@@ -174,6 +183,7 @@ for (const song of catalog) {
   let parsed;
   try { parsed = new URL(original); } catch (_) { continue; }
   if (!/\.wav$/i.test(parsed.pathname)) continue;
+  if (SKIP_MAPPED && mappedPaths.has(parsed.pathname)) continue;
   const sourceKey = s3KeyFromUrl(original);
   if (!sourceKey || seen.has(original)) continue;
   seen.add(original);

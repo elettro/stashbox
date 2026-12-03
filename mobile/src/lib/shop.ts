@@ -24,7 +24,7 @@ export interface ShopProduct {
   images: string[];
   options: { name: string; values: string[] }[];
   variants: ShopVariant[];
-  /** Publish time (ms), for newest-first. */
+  /** When the product was added to the store (ms), for newest-first. */
   createdAt: number;
   /** Lowest available price. */
   price: number;
@@ -71,7 +71,10 @@ export function normalizeProduct(raw: Json): ShopProduct | null {
     images,
     options,
     variants,
-    createdAt: Date.parse(clean(raw.published_at || raw.created_at)) || 0,
+    // created_at, not published_at: re-publishing old items (e.g. the shoes,
+    // re-published Jul 2026) must not make them "newest". Matches the
+    // store's "Latest Added Products" collection.
+    createdAt: Date.parse(clean(raw.created_at || raw.published_at)) || 0,
     price: Math.min(...(available.length ? available : variants).map((v) => v.price)),
     available: available.length > 0
   };
@@ -126,7 +129,7 @@ export interface ShopCollection {
 /** Collections hidden from the row: catch-alls that just repeat the whole store. */
 const HIDDEN_COLLECTIONS = new Set(['latest-added-products', 'all', 'frontpage']);
 /** Shown first, in this order, when present. */
-const PINNED_COLLECTIONS = ['stashbox', 'reggaeland', 'music'];
+const PINNED_COLLECTIONS = ['stashbox', 'guitars', 'waves', 'psychedelic'];
 
 /** Short display name: "Waves - Surfing, Ocean…" -> "Waves". */
 export function shortTitle(title: string): string {
@@ -148,8 +151,8 @@ export function normalizeCollections(rows: Json[]): ShopCollection[] {
     const i = PINNED_COLLECTIONS.indexOf(c.handle);
     return i === -1 ? PINNED_COLLECTIONS.length : i;
   };
-  // Pinned first, then the rest with pictures, then the rest; A–Z within each.
-  return list.sort((a, b) => rank(a) - rank(b) || Number(!a.image) - Number(!b.image) || a.title.localeCompare(b.title));
+  // Dean's order first (Stashbox, Guitars, Waves, Psychedelic), then A–Z.
+  return list.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
 
 let collectionsJob: Promise<ShopCollection[]> | null = null;

@@ -1,0 +1,85 @@
+name: Build PROD Browser Audio Derivatives
+
+# Makes 320 kbps MP3 versions of prod songs that only have a WAV master
+# (no entry in radio/desktop/browser-audio-map.js yet), uploads them next to
+# the master in the prod media bucket, and attaches the updated map and a
+# report as an artifact. It does not push to any branch: copy the new map
+# entries into radio/desktop/browser-audio-map.js, then run
+# `node mobile/scripts/build-audio-map.mjs` for the app. First run: 2026-12-03,
+# 10 songs (run 47047499710).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-prod-browser-audio-derivatives
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DEV_RADIO_API: https://je3zud66nb.execute-api.us-east-1.amazonaws.com/prod-v2
+      DEV_MEDIA_BUCKET: stashbox-radio-media-prod-us-east-1
+      DEV_MEDIA_CDN: https://d34ez960394y8w.cloudfront.net
+      BROWSER_AUDIO_MAP_OUTPUT: radio/desktop/browser-audio-map.js
+      BROWSER_AUDIO_REPORT_OUTPUT: /tmp/prod-browser-audio-report.json
+      BROWSER_AUDIO_SKIP_MAPPED: 'true'
+      BROWSER_AUDIO_CONCURRENCY: '2'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Build missing MP3 derivatives
+        run: |
+          set -euo pipefail
+          node radio-api/scripts/build-dev-browser-audio-derivatives.mjs
+          node --check radio/desktop/browser-audio-map.js
+
+      - name: Verify new MP3s through the CDN
+        run: |
+          set -euo pipefail
+          node - <<'NODE' > /tmp/new-urls.txt
+          const r = require('/tmp/prod-browser-audio-report.json');
+          for (const s of r.successes) console.log(s.browser);
+          NODE
+          cat /tmp/new-urls.txt
+          while read -r url; do
+            [ -z "$url" ] && continue
+            curl --fail --silent --show-error --retry 5 --retry-delay 3 --max-time 60 \
+              -H 'Range: bytes=0-65535' -H 'Origin: https://stashbox.com' \
+              -D /tmp/h.txt "$url" -o /tmp/b.bin
+            grep -Eiq '^content-type: *audio/(mpeg|mp3)' /tmp/h.txt
+            echo "OK $(grep -i '^access-control-allow-origin' /tmp/h.txt | tr -d '\r') $url"
+          done < /tmp/new-urls.txt
+          node -e "const r=require('/tmp/prod-browser-audio-report.json'); console.log(JSON.stringify({requested:r.requested,successful:r.successful,failed:r.failed,failures:r.failures.map(f=>f.title+': '+f.code)},null,2)); if (r.failed) process.exit(1)"
+
+      - name: Upload map and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-browser-audio-${{ github.run_id }}
+          path: |
+            radio/desktop/browser-audio-map.js
+            /tmp/prod-browser-audio-report.json
+          if-no-files-found: ignore
+          retention-days: 14

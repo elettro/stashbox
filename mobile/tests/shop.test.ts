@@ -74,19 +74,23 @@ describe('shop collections and order', () => {
   it('orders collections with Stashbox first and hides empty and catch-all ones', () => {
     const list = normalizeCollections([
       { handle: 'bugs', title: 'Bugs', products_count: 14 },
+      { handle: 'psychedelic', title: 'Psychedelic Vibrant Bespoke Original Artwork', products_count: 38 },
+      { handle: 'guitars', title: 'Guitars', products_count: 22 },
+      { handle: 'trains', title: 'Trains', products_count: 23, image: { src: 't.jpg' } },
       { handle: 'waves', title: 'Waves - Surfing, Ocean, Vibrant Creative Ocean Waves Designs', products_count: 115, image: { src: 'w.jpg' } },
       { handle: 'stashbox', title: 'Stashbox Music Merch', products_count: 48, image: { src: 's.jpg' } },
       { handle: 'prints', title: 'Prints', products_count: 0 },
       { handle: 'latest-added-products', title: 'Latest Added Products', products_count: 561 }
     ]);
-    expect(list.map((c) => c.handle)).toEqual(['stashbox', 'waves', 'bugs']);
-    expect(list[1].title).toBe('Waves');
+    expect(list.map((c) => c.handle)).toEqual(['stashbox', 'guitars', 'waves', 'psychedelic', 'bugs', 'trains']);
+    expect(list[2].title).toBe('Waves');
     expect(shortTitle('Characters - Models')).toBe('Characters - Models');
   });
 
   it('sorts newest first', () => {
-    const a = normalizeProduct({ ...tee, id: 5, published_at: '2026-01-01T00:00:00Z' })!;
-    const b = normalizeProduct({ ...tee, id: 6, published_at: '2026-06-01T00:00:00Z' })!;
-    expect(newestFirst([a, b]).map((p) => p.id)).toEqual([6, 5]);
+    // A re-published old item must not jump ahead of a newly added one.
+    const shoes = normalizeProduct({ ...tee, id: 5, created_at: '2023-08-10T00:00:00Z', published_at: '2026-07-05T00:00:00Z' })!;
+    const tshirt = normalizeProduct({ ...tee, id: 6, created_at: '2026-04-13T00:00:00Z', published_at: '2026-04-13T00:00:00Z' })!;
+    expect(newestFirst([shoes, tshirt]).map((p) => p.id)).toEqual([6, 5]);
   });
 });
