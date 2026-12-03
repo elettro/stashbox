@@ -165,11 +165,18 @@ jobs:
               freedom ? `Freedom Street derivative: \`${freedom}\`` : 'Freedom Street derivative: **missing**',
               skippedPreview ? `Skipped stale/problem sources:\n${skippedPreview}` : 'Skipped stale/problem sources: **none reported**'
             ].join('\n\n');
+            // The issue is only for problems: a failed or cancelled step, a missing Freedom Street derivative or
+            // skipped songs open (or reopen) it. A healthy run updates the report and closes it, and never files a new one.
+            const outcomes = ['${{ steps.fast.outcome }}', '${{ steps.verify.outcome }}', '${{ steps.full.outcome }}', '${{ steps.publish.outcome }}'];
+            const problem = outcomes.some(o => o === 'failure' || o === 'cancelled') || !freedom || skipped.length > 0 || Number(report?.failed) > 0;
             const q = `repo:${context.repo.owner}/${context.repo.repo} is:issue in:title "${title}"`;
             const found = await github.rest.search.issuesAndPullRequests({ q, per_page: 10 });
             const existing = found.data.items.find(item => item.title === title);
             if (existing) {
-              await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body, state: 'open' });
-            } else {
+              if (problem || existing.state === 'open') {
+                await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body, state: problem ? 'open' : 'closed' });
+              }
+            } else if (problem) {
               await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
             }
+            core.info(problem ? 'Problem found: status issue opened.' : 'Healthy run: no open status issue.');
