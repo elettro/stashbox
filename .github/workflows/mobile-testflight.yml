@@ -180,7 +180,10 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" || {
+              echo "::error::Upload failed. 'Error Downloading App Information' means App Store Connect has no app for com.stashbox.radio yet: create it under Apps > + > New App with that Bundle ID, then run this again."
+              exit 1
+            }
 
       - name: Summary
         if: steps.secrets.outputs.ready == 'true'
