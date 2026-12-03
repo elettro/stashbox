@@ -307,9 +307,10 @@ h1, h2, p { margin: 0; }
   scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none;
 }
 .collection-row::-webkit-scrollbar { display: none; }
-.collection-card { flex: none; width: 104px; display: flex; flex-direction: column; gap: 6px; text-align: left; scroll-snap-align: start; }
+.collection-card { flex: none; width: 144px; display: flex; flex-direction: column; gap: 6px; text-align: left; scroll-snap-align: start; }
 .collection-card__img {
-  width: 104px; height: 104px; border-radius: 14px; object-fit: cover; background: var(--surface-2);
+  /* Store collection images are 4:3; match it so nothing is cropped. */
+  width: 144px; height: 108px; border-radius: 12px; object-fit: contain; background: var(--surface-2);
   border: 2px solid transparent;
 }
 .collection-card__img--blank {

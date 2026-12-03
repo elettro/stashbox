@@ -100,7 +100,7 @@ export function Shop() {
               aria-pressed={collection?.handle === c.handle}
             >
               {c.image ? (
-                <img className="collection-card__img" src={sized(c.image, 300)} alt="" loading="lazy" />
+                <img className="collection-card__img" src={sized(c.image, 400)} alt="" loading="lazy" />
               ) : (
                 <span className="collection-card__img collection-card__img--blank">{c.title.slice(0, 1)}</span>
               )}
