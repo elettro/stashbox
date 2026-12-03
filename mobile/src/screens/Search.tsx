@@ -3,8 +3,9 @@ import { searchSongs, type Song } from '../lib/catalog';
 import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
 import { SongRow } from '../components/SongRow';
+import { ChevronLeftIcon } from '../components/Icons2';
 
-export function Search({ songs }: { songs: Song[] }) {
+export function Search({ songs, onBack }: { songs: Song[]; onBack: () => void }) {
   const [query, setQuery] = useState('');
   const state = usePlayer();
   const currentKey = state.queue[state.index]?.key;
@@ -17,8 +18,12 @@ export function Search({ songs }: { songs: Song[] }) {
 
   return (
     <div className="screen">
+      <button className="back-button" onClick={onBack}>
+        <ChevronLeftIcon /> Radio
+      </button>
       <h1 className="screen__title">Search</h1>
       <input
+        autoFocus
         className="search-input"
         type="search"
         placeholder="Songs, artists, genres, moods"

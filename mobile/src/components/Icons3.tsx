@@ -4,3 +4,11 @@ export const TicketIcon = () => (
     <path d="M14 6v12" strokeDasharray="2 2" />
   </svg>
 );
+
+export const ScanIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+    <path d="m12 7 4 2.3v4.4L12 16l-4-2.3V9.3Z" />
+    <path d="m8 9.3 4 2.3 4-2.3M12 11.6V16" />
+  </svg>
+);

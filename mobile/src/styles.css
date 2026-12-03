@@ -363,6 +363,46 @@ h1, h2, p { margin: 0; }
 .now-playing { gap: 16px; overflow-y: auto; }
 .now-playing__art { width: min(100%, 420px, calc(100dvh - 440px - var(--safe-top) - var(--safe-bottom))); min-width: 160px; }
 
+/* AR tab */
+.ar__hero { display: grid; justify-items: center; text-align: center; gap: 10px; margin: 8px 0 24px; padding: 28px 20px; border: 1px solid var(--border); border-radius: 20px; background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.08), transparent 70%); }
+.ar__badge { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #000; }
+.ar__badge svg { width: 38px; height: 38px; }
+.ar__hero h2 { font-size: 22px; }
+.ar__hero p { max-width: 32ch; line-height: 1.4; }
+.ar__open { margin-top: 6px; min-width: 220px; justify-content: center; }
+.ar__steps { list-style: none; display: grid; gap: 12px; margin: 0 0 20px; padding: 0; }
+.ar__steps li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
+.ar__steps span { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+.ar__note { font-size: 13px; line-height: 1.4; }
+
+/* Ad break (full screen, above everything, like the website's) */
+.ad-break {
+  position: fixed; inset: 0; z-index: 200; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 14px;
+  padding: calc(var(--safe-top, env(safe-area-inset-top)) + 12px) 16px calc(var(--safe-bottom) + 16px);
+  background: #000; color: var(--text);
+}
+.ad-break__top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.ad-break__tag { padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #000; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-size: 11px; }
+.ad-break__media { min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 16px; background: #0b0b0d; }
+.ad-break__video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.ad-break__audio { width: 100%; aspect-ratio: 1; max-height: 100%; display: grid; place-content: center; gap: 6px; text-align: center; background: center / cover no-repeat, radial-gradient(circle, #2a2a2f, #0b0b0d); }
+.ad-break__audio span { font-size: 12px; letter-spacing: 0.2em; color: var(--muted); }
+.ad-break__audio strong { font-size: 22px; }
+.ad-break__copy { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ad-break__copy strong { display: block; font-size: 17px; }
+.ad-break__copy p { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.35; }
+.ad-break__copy .pill { flex: none; }
+.ad-break__progress { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.15); overflow: hidden; }
+.ad-break__progress span { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.ad-break__bottom { display: flex; align-items: center; gap: 12px; }
+.ad-break__time { flex: 1; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.ad-break__skip { min-width: 120px; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.12); color: #fff; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ad-break__skip:disabled { opacity: 0.6; }
+
+/* Search lives at the top right of the Radio page */
+.hero__top { display: flex; align-items: center; justify-content: space-between; margin-top: -6px; }
+.hero__search { width: 44px; height: 44px; margin-right: -8px; }
+.hero__search svg { width: 26px; height: 26px; }
 /* Multi-Cam: film a show (Shows tab) */
 .film { display: grid; gap: 10px; margin: 0 0 24px; padding: 16px; border-radius: var(--radius); background: linear-gradient(135deg, #2a1d05 0%, var(--surface) 70%); border: 1px solid var(--border); }
 .film__head { display: grid; gap: 4px; }

@@ -10,11 +10,23 @@ import {
 import type { Song } from './catalog';
 import { PlayTracker, postTrackEvent, type TrackEvent } from './tracker';
 import { account } from './account';
+import { AdBreaks, type Ad, type AdEvent } from './ads';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
+export interface AdPlaying {
+  ad: Ad;
+  /** 1-based position in this break. */
+  number: number;
+  total: number;
+  position: number;
+  duration: number;
+}
+
 export interface PlayerState {
   queue: Song[];
+  /** The ad playing now (an ad break between songs), or null. */
+  ad: AdPlaying | null;
   index: number;
   status: PlaybackStatus;
   position: number;
@@ -23,6 +35,20 @@ export interface PlayerState {
 }
 
 type Listener = (state: PlayerState) => void;
+
+const AD_PREFIX = 'ad~';
+const isAdId = (id: string | undefined) => Boolean(id && id.startsWith(AD_PREFIX));
+
+function adTrack(ad: Ad, id: string): AudioTrack {
+  return { trackId: id, assetUrl: ad.mediaUrl, title: ad.title, artist: 'Sponsored · Stashbox Radio', album: 'Stashbox Radio', albumArt: ad.posterUrl || undefined, isStream: false };
+}
+
+interface PlannedBreak {
+  /** The song the break follows. */
+  after: string;
+  ids: string[];
+  ads: Ad[];
+}
 
 function toTrack(song: Song): AudioTrack {
   return {
@@ -42,7 +68,15 @@ function toTrack(song: Song): AudioTrack {
  * to the next song with the screen locked, and shows lock-screen controls.
  */
 class Player {
-  private state: PlayerState = { queue: [], index: -1, status: 'idle', position: 0, duration: 0, error: '' };
+  private state: PlayerState = { queue: [], ad: null, index: -1, status: 'idle', position: 0, duration: 0, error: '' };
+  readonly ads = new AdBreaks(undefined, undefined, Capacitor.isNativePlatform() ? `mobile_app_${Capacitor.getPlatform()}` : 'mobile_app_preview');
+  /** Track ids in the native playlist, in order (songs plus any ad break). */
+  private items: string[] = [];
+  private planned: PlannedBreak | null = null;
+  private currentId = '';
+  /** Set by our own Next/Back/new queue, so that change doesn't count as a song finishing. */
+  private userMove = false;
+  private adSeq = 0;
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
   private tracker = new PlayTracker(async (event: TrackEvent) => {
@@ -69,13 +103,21 @@ class Player {
     if (!songs.length) return;
     await this.init();
     const index = Math.min(Math.max(startIndex, 0), songs.length - 1);
-    this.set({ queue: songs, index, status: 'loading', position: 0, duration: 0, error: '' });
+    this.set({ queue: songs, ad: null, index, status: 'loading', position: 0, duration: 0, error: '' });
     this.tracker.trackChanged(songs[index]);
+    this.planned = null;
+    this.userMove = true;
+    this.items = songs.map((s) => s.key);
     await Playlist.setPlaylistItems({
       items: songs.map(toTrack),
       options: { playFromId: songs[index].key, retainPosition: false, startPaused: false }
     });
     await Playlist.playTrackById({ id: songs[index].key });
+    if (this.currentId !== songs[index].key) {
+      this.currentId = songs[index].key;
+      this.userMove = false;
+    }
+    void this.planBreak(songs[index]).catch(() => undefined);
   }
 
   async toggle(): Promise<void> {
@@ -85,15 +127,114 @@ class Player {
   }
 
   async next(): Promise<void> {
-    if (this.state.index < this.state.queue.length - 1) await Playlist.skipForward();
+    if (this.state.ad) return this.skipAd();
+    if (this.state.index >= this.state.queue.length - 1) return;
+    // Tapping Next skips the song and its break; only songs that end on their own get one (as on the web).
+    await this.dropPlannedBreak();
+    this.userMove = true;
+    await Playlist.skipForward();
   }
 
   async previous(): Promise<void> {
-    if (this.state.position > 3 || this.state.index === 0) await Playlist.seekTo({ position: 0 });
-    else await Playlist.skipBack();
+    if (this.state.ad) return;
+    if (this.state.position > 3 || this.state.index === 0) return void (await Playlist.seekTo({ position: 0 }));
+    await this.dropPlannedBreak();
+    this.userMove = true;
+    await Playlist.skipBack();
+  }
+
+  /** Skip the ad playing now, if the admin allows it yet. */
+  async skipAd(): Promise<void> {
+    const playing = this.state.ad;
+    if (!playing || !playing.ad.skipEnabled || playing.position < playing.ad.skipAfterSeconds) return;
+    this.adEvent(playing.ad, 'ad_skip');
+    this.userMove = true;
+    await Playlist.skipForward();
+  }
+
+  /** The listener tapped the ad's link. */
+  adClicked(ad: Ad): void {
+    this.ads.track(ad, 'ad_click');
+  }
+
+  private adEvent(ad: Ad, event: AdEvent): void {
+    this.ads.track(ad, event);
+  }
+
+  /** Before a song starts: queue the ad break owed when it ends, right after it. */
+  private async planBreak(song: Song): Promise<void> {
+    if (this.planned?.after === song.key) return;
+    await this.ads.refresh();
+    if (this.currentId !== song.key || this.planned) return;
+    const at = this.items.indexOf(song.key);
+    if (at === -1 || at === this.items.length - 1) return; // nothing plays after the last song
+    const breakAds = this.ads.breakAfterCurrentSong();
+    if (!breakAds.length) return;
+    const ids = breakAds.map((ad) => `${AD_PREFIX}${ad.id}~${(this.adSeq += 1)}`);
+    this.planned = { after: song.key, ids, ads: breakAds };
+    for (let i = 0; i < ids.length; i += 1) {
+      this.items.splice(at + 1 + i, 0, ids[i]);
+      await Playlist.addItem({ item: adTrack(breakAds[i], ids[i]), index: at + 1 + i });
+    }
+  }
+
+  private async dropPlannedBreak(): Promise<void> {
+    const planned = this.planned;
+    this.planned = null;
+    if (!planned) return;
+    await this.removeItems(planned.ids);
+  }
+
+  private async removeItems(ids: string[]): Promise<void> {
+    const present = ids.filter((id) => this.items.includes(id));
+    if (!present.length) return;
+    this.items = this.items.filter((id) => !present.includes(id));
+    await Playlist.removeItems({ items: present.map((id) => ({ id })) }).catch(() => undefined);
+  }
+
+  private onTrackChanged(nextId: string, fallbackIndex: number): void {
+    const prevId = this.currentId;
+    if (nextId === prevId && !isAdId(nextId)) {
+      this.userMove = false;
+      return;
+    }
+    const natural = !this.userMove;
+    this.userMove = false;
+    this.currentId = nextId;
+    const prevAd = isAdId(prevId) ? this.state.ad : null;
+    if (prevAd && natural) this.adEvent(prevAd.ad, 'ad_complete');
+    if (prevId && !isAdId(prevId) && natural) this.ads.songCompleted(this.planned?.after === prevId && isAdId(nextId));
+
+    if (isAdId(nextId)) {
+      const planned = this.planned;
+      const i = planned ? planned.ids.indexOf(nextId) : -1;
+      if (!planned || i === -1) {
+        // A stale ad item (e.g. from the lock screen's Back button): move on.
+        void this.removeItems([nextId]);
+        return;
+      }
+      const ad = planned.ads[i];
+      this.tracker.trackChanged(null);
+      this.adEvent(ad, 'ad_start');
+      this.set({ ad: { ad, number: i + 1, total: planned.ids.length, position: 0, duration: ad.durationSeconds }, position: 0, duration: 0 });
+      return;
+    }
+
+    // A song: clear a finished break out of the native list.
+    if (this.planned && (isAdId(prevId) || this.planned.after !== nextId)) {
+      const done = this.planned;
+      this.planned = null;
+      void this.removeItems(done.ids);
+    }
+    const index = this.state.queue.findIndex((s) => s.key === nextId);
+    const song = this.state.queue[index >= 0 ? index : fallbackIndex] ?? null;
+    this.tracker.trackChanged(song);
+    this.set({ ad: null, index: index >= 0 ? index : fallbackIndex, position: 0, duration: 0 });
+    if (song) void this.planBreak(song).catch(() => undefined);
   }
 
   async seek(seconds: number): Promise<void> {
+    if (this.state.ad) return;
     await Playlist.seekTo({ position: Math.max(0, seconds) });
     this.set({ position: seconds });
   }
@@ -105,8 +246,12 @@ class Player {
         await Playlist.initialize();
         await Playlist.addListener('status', ({ status }) => this.onStatus(status.msgType, status.trackId, status.value));
         App.addListener('appStateChange', ({ isActive }) => {
-          if (isActive) this.tracker.tick();
+          if (isActive) {
+            this.tracker.tick();
+            void this.ads.refresh();
+          }
         });
+        void this.ads.refresh(true);
       })();
     }
     return this.ready;
@@ -117,11 +262,8 @@ class Player {
     switch (type) {
       case RmxAudioStatusMessage.RMXSTATUS_TRACK_CHANGED: {
         const data = value as OnStatusTrackChangedData;
-        const index = data?.currentItem?.trackId
-          ? this.state.queue.findIndex((s) => s.key === data.currentItem.trackId)
-          : data?.currentIndex ?? -1;
-        this.tracker.trackChanged(this.state.queue[index] ?? null);
-        this.set({ index, position: 0, duration: 0 });
+        const id = data?.currentItem?.trackId || this.items[data?.currentIndex ?? -1] || '';
+        if (id) this.onTrackChanged(id, this.state.index);
         break;
       }
       case RmxAudioStatusMessage.RMXSTATUS_LOADING:
@@ -145,7 +287,11 @@ class Player {
       case RmxAudioStatusMessage.RMXSTATUS_DURATION:
       case RmxAudioStatusMessage.RMXSTATUS_SEEK:
         this.tracker.tick();
-        if (trackId === this.current?.key) {
+        if (this.state.ad && trackId === this.currentId) {
+          const duration = Number(update.duration) || this.state.ad.duration;
+          if (Number(update.duration) > 0) this.ads.rememberDuration(this.state.ad.ad, Number(update.duration));
+          this.set({ ad: { ...this.state.ad, position: Number(update.currentPosition) || 0, duration } });
+        } else if (trackId === this.current?.key) {
           this.set({
             position: Number(update.currentPosition) || 0,
             duration: Number(update.duration) || this.state.duration
@@ -153,6 +299,13 @@ class Player {
         }
         break;
       case RmxAudioStatusMessage.RMXSTATUS_ERROR:
+        if (this.state.ad && (!trackId || trackId === this.currentId)) {
+          // An ad that can't play never blocks the music.
+          this.adEvent(this.state.ad.ad, 'ad_error');
+          this.userMove = true;
+          void Playlist.skipForward();
+          break;
+        }
         this.tracker.paused();
         this.set({ status: 'error', error: String((value as { message?: string })?.message || 'Playback failed') });
         break;
