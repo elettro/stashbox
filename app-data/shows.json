@@ -1,0 +1,36 @@
+{
+  "_help": "Shows tab in the Stashbox Radio app. Edit this file and merge to main; the app picks it up next time it opens. flyer: image URL or /images/... path (portrait, about 9:16 or 4:5, under 1 MB). dates: optional list; past dates hide automatically. ticket_url: optional per date. book_url: shown when there are no upcoming dates. Order here is the order in the app.",
+  "updated": "2026-12-03",
+  "shows": [
+    {
+      "id": "stashbox-does-dylan",
+      "title": "Stashbox Does Dylan",
+      "subtitle": "Bob Dylan tribute show",
+      "flyer": "/images/dylan/dylan-promo-768x1376-1.png",
+      "description": "A South Florida Bob Dylan tribute show for festivals, theaters, resorts, casinos, private events and listening-room concerts.",
+      "more_url": "https://stashbox.com/dylan-tribute/",
+      "book_url": "https://stashbox.com/booking/",
+      "dates": []
+    },
+    {
+      "id": "stashbox-does-sublime-and-reggae",
+      "title": "Stashbox Does Sublime & Reggae",
+      "subtitle": "Sublime & reggae tribute show",
+      "flyer": "",
+      "description": "Sublime and reggae for festivals, beach events, resorts, private parties, breweries and rock-reggae live music programs.",
+      "more_url": "https://stashbox.com/sublime-tribute/",
+      "book_url": "https://stashbox.com/booking/",
+      "dates": []
+    },
+    {
+      "id": "stashbox-show",
+      "title": "Stashbox Show",
+      "subtitle": "Stashbox originals, live",
+      "flyer": "",
+      "description": "Stashbox live, playing the originals you hear on Stashbox Radio.",
+      "more_url": "https://stashbox.com/",
+      "book_url": "https://stashbox.com/booking/",
+      "dates": []
+    }
+  ]
+}

@@ -106,7 +106,7 @@ h1, h2, p { margin: 0; }
 .tab-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--tab-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: rgba(12, 12, 14, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
 }
@@ -324,3 +324,30 @@ h1, h2, p { margin: 0; }
 .sheet__body { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
 .sheet__footer { flex: none; padding: 12px 20px 0; border-top: 1px solid var(--border); background: var(--surface); }
 .sheet__footer .cta { width: 100%; justify-content: center; margin-top: 0; }
+
+/* ── Shows ──────────────────────────────────────────────────────── */
+.show-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.show-card { display: flex; flex-direction: column; gap: 8px; text-align: left; min-width: 0; }
+.show-card__flyer { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 14px; background: var(--surface-2); box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
+.show-card__text { display: grid; gap: 2px; }
+.show-card__title { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.show-card__meta { font-size: 13px; color: var(--accent); }
+.flyer-placeholder {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 16px;
+  background: radial-gradient(120% 80% at 20% 10%, #5a3d0c 0%, #1d1a14 55%, #0b0b0d 100%);
+  border: 1px solid var(--border);
+}
+.flyer-placeholder strong { font-family: var(--font-display); font-size: 22px; line-height: 1.1; font-weight: 800; }
+.flyer-placeholder span:last-child:not(.eyebrow) { color: var(--muted); font-size: 13px; }
+.show-flyer { display: flex; width: 100%; aspect-ratio: 9 / 16; max-height: 62vh; object-fit: contain; border-radius: 14px; background: #000; }
+.show-flyer.flyer-placeholder { background: radial-gradient(120% 80% at 20% 10%, #5a3d0c 0%, #1d1a14 55%, #0b0b0d 100%); aspect-ratio: 4 / 5; }
+.show-flyer.flyer-placeholder strong { font-size: 32px; }
+.show-description { margin-top: 14px; line-height: 1.45; }
+.show-dates { list-style: none; padding: 0; margin: 14px 0 0; }
+.show-date { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.show-date__info { display: grid; gap: 2px; font-size: 14px; }
+.show-more { display: block; margin: 14px auto 4px; }
+.show-actions { display: flex; gap: 10px; }
+.show-actions .cta:first-child { flex: 1; }
+.sheet__footer .show-actions__share { width: 56px; flex: none; padding: 0; }
+.tab span { white-space: nowrap; }
