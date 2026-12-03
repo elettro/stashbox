@@ -505,3 +505,13 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
 .mood-row::-webkit-scrollbar { display: none; }
 .mood-pill { flex: none; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .mood-pill.is-active { background: var(--accent); border-color: var(--accent); color: #000; }
+
+/* Swipe a row left for a red trash button (iPhone Messages style): Recently played */
+.swipe-row { position: relative; overflow: hidden; max-height: 120px; transition: max-height 0.25s ease, opacity 0.25s ease; }
+.swipe-row.is-gone { max-height: 0; opacity: 0; }
+.swipe-row__front { position: relative; z-index: 1; background: var(--bg); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); touch-action: pan-y; }
+.swipe-row__delete { position: absolute; top: 0; bottom: 0; right: 0; width: 84px; display: grid; place-items: center; border: 0; background: transparent; color: #fff; opacity: 0; transition: opacity 0.15s; }
+.swipe-row__delete::before { content: ''; position: absolute; width: 48px; height: 48px; border-radius: 50%; background: #ff3b30; }
+.swipe-row__delete svg { position: relative; }
+.swipe-row.is-open .swipe-row__delete { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .swipe-row, .swipe-row__front { transition: none; } }

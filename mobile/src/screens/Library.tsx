@@ -11,6 +11,8 @@ import { DownloadIcon } from '../components/Icons3';
 import { useOffline } from '../hooks';
 import { formatBytes, offline } from '../lib/offline';
 import { confirmAndSave, estimate, removeSongs, savedSongs, unsaved } from '../lib/downloads';
+import { hideRecent, loadHiddenRecent, visibleRecent, type HiddenRecent } from '../lib/recent';
+import { SwipeRow } from '../components/SwipeRow';
 
 type View = { kind: 'home' } | { kind: 'likes' } | { kind: 'playlist'; id: string } | { kind: 'account' } | { kind: 'downloads' };
 
@@ -19,6 +21,8 @@ export function Library({ songs, onSignIn }: { songs: Song[]; onSignIn: () => vo
   const [view, setView] = useState<View>({ kind: 'home' });
   const byKey = useMemo(() => new Map(songs.map((s) => [s.key, s])), [songs]);
   const resolve = useCallback((keys: string[]) => keys.map((k) => byKey.get(k)).filter((s): s is Song => Boolean(s)), [byKey]);
+  const [hidden, setHidden] = useState<HiddenRecent>({});
+  useEffect(() => { void loadHiddenRecent().then(setHidden); }, []);
 
   if (view.kind === 'downloads') {
     return <DownloadsView songs={songs} onBack={() => setView({ kind: 'home' })} />;
@@ -69,7 +73,7 @@ export function Library({ songs, onSignIn }: { songs: Song[]; onSignIn: () => vo
     return <AccountView onBack={() => setView({ kind: 'home' })} />;
   }
 
-  const recent = resolve(state.history.map((h) => h.song_key)).filter((s, i, all) => all.findIndex((x) => x.key === s.key) === i).slice(0, 20);
+  const recent = resolve(visibleRecent(state.history, hidden)).slice(0, 20);
 
   return (
     <div className="screen">
@@ -101,21 +105,31 @@ export function Library({ songs, onSignIn }: { songs: Song[]; onSignIn: () => vo
 
       <section className="shelf">
         <div className="shelf__header"><h2>Recently played</h2></div>
-        <SongList songs={recent} empty="Songs you listen to show up here." />
+        <SongList
+          songs={recent}
+          empty="Songs you listen to show up here."
+          onRemove={(song) => void hideRecent(hidden, song.key).then(setHidden)}
+        />
       </section>
     </div>
   );
 }
 
-function SongList({ songs, empty }: { songs: Song[]; empty: string }) {
+function SongList({ songs, empty, onRemove }: { songs: Song[]; empty: string; onRemove?: (song: Song) => void }) {
   const playerState = usePlayer();
   const currentKey = playerState.queue[playerState.index]?.key;
   if (!songs.length) return <p className="muted">{empty}</p>;
   return (
     <div className="song-list">
-      {songs.map((song, i) => (
-        <SongRow key={song.key} song={song} active={song.key === currentKey} onPlay={() => player.playQueue(songs, i)} />
-      ))}
+      {songs.map((song, i) => {
+        const row = <SongRow key={song.key} song={song} active={song.key === currentKey} onPlay={() => player.playQueue(songs, i)} />;
+        // Swipe left to take a song off the list (on this phone; the listening history itself is kept).
+        return onRemove ? (
+          <SwipeRow key={song.key} label={`Remove ${song.title} from Recently played`} onDelete={() => onRemove(song)}>
+            {row}
+          </SwipeRow>
+        ) : row;
+      })}
     </div>
   );
 }
