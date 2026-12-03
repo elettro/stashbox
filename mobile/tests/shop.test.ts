@@ -85,8 +85,9 @@ describe('shop collections and order', () => {
   });
 
   it('sorts newest first', () => {
-    const a = normalizeProduct({ ...tee, id: 5, published_at: '2026-01-01T00:00:00Z' })!;
-    const b = normalizeProduct({ ...tee, id: 6, published_at: '2026-06-01T00:00:00Z' })!;
-    expect(newestFirst([a, b]).map((p) => p.id)).toEqual([6, 5]);
+    // A re-published old item must not jump ahead of a newly added one.
+    const shoes = normalizeProduct({ ...tee, id: 5, created_at: '2023-08-10T00:00:00Z', published_at: '2026-07-05T00:00:00Z' })!;
+    const tshirt = normalizeProduct({ ...tee, id: 6, created_at: '2026-04-13T00:00:00Z', published_at: '2026-04-13T00:00:00Z' })!;
+    expect(newestFirst([shoes, tshirt]).map((p) => p.id)).toEqual([6, 5]);
   });
 });

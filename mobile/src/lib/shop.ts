@@ -24,7 +24,7 @@ export interface ShopProduct {
   images: string[];
   options: { name: string; values: string[] }[];
   variants: ShopVariant[];
-  /** Publish time (ms), for newest-first. */
+  /** When the product was added to the store (ms), for newest-first. */
   createdAt: number;
   /** Lowest available price. */
   price: number;
@@ -71,7 +71,10 @@ export function normalizeProduct(raw: Json): ShopProduct | null {
     images,
     options,
     variants,
-    createdAt: Date.parse(clean(raw.published_at || raw.created_at)) || 0,
+    // created_at, not published_at: re-publishing old items (e.g. the shoes,
+    // re-published Jul 2026) must not make them "newest". Matches the
+    // store's "Latest Added Products" collection.
+    createdAt: Date.parse(clean(raw.created_at || raw.published_at)) || 0,
     price: Math.min(...(available.length ? available : variants).map((v) => v.price)),
     available: available.length > 0
   };
