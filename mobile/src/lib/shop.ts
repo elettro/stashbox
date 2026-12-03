@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 
 /** Stashbox.ai Shopify store. The public product feed needs no token. */
@@ -183,6 +184,34 @@ export function loadCollectionProducts(handle: string): Promise<ShopProduct[]> {
     job.catch(() => collectionJobs.delete(handle));
   }
   return job;
+}
+
+/** Product handles linked from the main part of a store search results page, in order. */
+export function handlesFromSearchPage(html: string): string[] {
+  const main = /<main[\s\S]*?<\/main>/i.exec(html)?.[0] ?? html;
+  const seen = new Set<string>();
+  for (const m of main.matchAll(/\/products\/([a-z0-9][a-z0-9-]*)/gi)) seen.add(m[1].toLowerCase());
+  return [...seen];
+}
+
+/**
+ * The store's own search, the same results stashbox.ai/search?q= shows (what the
+ * Merch button used to open in the browser). The store doesn't allow this from a
+ * web page, so the app asks through the native HTTP layer; in the browser preview
+ * it fails and the Shop falls back to matching product titles.
+ */
+export async function storeSearchHandles(query: string): Promise<string[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const url = `${SHOP_ROOT}/search?q=${encodeURIComponent(q)}&type=product&options%5Bprefix%5D=last`;
+  if (Capacitor.isNativePlatform()) {
+    const response = await CapacitorHttp.get({ url, responseType: 'text', headers: { Accept: 'text/html' } });
+    if (response.status >= 400) throw new Error(`Store search failed (${response.status})`);
+    return handlesFromSearchPage(String(response.data ?? ''));
+  }
+  const response = await fetch(url, { headers: { Accept: 'text/html' } });
+  if (!response.ok) throw new Error(`Store search failed (${response.status})`);
+  return handlesFromSearchPage(await response.text());
 }
 
 /** Category chips: types with the most products first, rest grouped under the list. */

@@ -475,3 +475,7 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
 .toggle-row input { width: 22px; height: 22px; accent-color: var(--accent); }
 .offline-banner { position: fixed; left: 0; right: 0; top: 0; z-index: 30; padding: calc(var(--safe-top) + 6px) 16px 6px; background: #3a2a00; color: #ffd98a; font-size: 13px; text-align: center; }
 .toast { position: fixed; left: 16px; right: 16px; z-index: 40; bottom: calc(var(--tab-h) + var(--mini-h) + var(--safe-bottom) + 16px); padding: 12px 16px; border-radius: 12px; background: #2a2a2f; border: 1px solid var(--border); font-size: 14px; line-height: 1.35; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+
+/* Shop opened from Now Playing's Merch button */
+.shop__song { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; line-height: 1.35; }
+.shop__song .link-button { flex: none; }

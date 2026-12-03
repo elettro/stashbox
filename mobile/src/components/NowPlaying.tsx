@@ -1,4 +1,3 @@
-import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
 import { useEffect, useState } from 'react';
 import { SITE_ROOT } from '../lib/config';
@@ -11,7 +10,18 @@ import type { Song } from '../lib/catalog';
 import { HeartIcon, PlusIcon } from './Icons2';
 import { Artwork } from './Artwork';
 import { SaveSongButton } from './SaveButton';
-import { BagIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
+import { CartIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
+
+/** The song's merch search ("…/search?q=Dirty+Bird" -> "Dirty Bird"), else its title. */
+export function merchQuery(song: Pick<Song, 'shopUrl' | 'title'>): string {
+  try {
+    const q = new URL(song.shopUrl).searchParams.get('q');
+    if (q && q.trim()) return q.trim();
+  } catch {
+    /* not a URL */
+  }
+  return song.title;
+}
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -24,8 +34,10 @@ export function NowPlaying({
   open,
   onClose,
   onRequireSignIn,
-  onAddToPlaylist
+  onAddToPlaylist,
+  onOpenShop
 }: {
+  onOpenShop: (query: string) => void;
   open: boolean;
   onClose: () => void;
   onRequireSignIn: () => void;
@@ -141,8 +153,8 @@ export function NowPlaying({
         </button>
         <SaveSongButton song={song} />
         {song.shopUrl && (
-          <button className="pill" onClick={() => Browser.open({ url: song.shopUrl })}>
-            <BagIcon /> Merch
+          <button className="pill" onClick={() => onOpenShop(merchQuery(song))}>
+            <CartIcon /> Merch
           </button>
         )}
       </div>

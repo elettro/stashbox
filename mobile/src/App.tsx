@@ -13,7 +13,7 @@ import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
 import { AdBreak } from './components/AdBreak';
-import { BagIcon, LibraryIcon, RadioIcon } from './components/Icons';
+import { CartIcon, LibraryIcon, RadioIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
@@ -36,6 +36,7 @@ export function App() {
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [addSong, setAddSong] = useState<Song | null>(null);
+  const [shopRequest, setShopRequest] = useState({ query: '', n: 0 });
   const playerState = usePlayer();
   const offlineState = useOffline();
   const toast = playerState.status !== 'error' ? playerState.error : '';
@@ -83,7 +84,7 @@ export function App() {
           </p>
         )}
         {tab === 'shop' ? (
-          <Shop />
+          <Shop songQuery={shopRequest.query} songRequest={shopRequest.n} />
         ) : tab === 'shows' ? (
           <Shows onSignIn={() => setAuthOpen(true)} />
         ) : tab === 'ar' ? (
@@ -113,7 +114,7 @@ export function App() {
       <nav className="tab-bar" aria-label="Main">
         {([
           ['radio', 'Radio', <RadioIcon key="r" />],
-          ['shop', 'Shop', <BagIcon key="b" />],
+          ['shop', 'Shop', <CartIcon key="b" />],
           ['shows', 'Shows', <TicketIcon key="t" />],
           ['ar', 'AR', <ScanIcon key="a" />],
           ['library', 'Library', <LibraryIcon key="l" />]
@@ -134,6 +135,11 @@ export function App() {
         open={nowPlayingOpen}
         onClose={() => setNowPlayingOpen(false)}
         onRequireSignIn={() => setAuthOpen(true)}
+        onOpenShop={(query) => {
+          setNowPlayingOpen(false);
+          setShopRequest((r) => ({ query, n: r.n + 1 }));
+          setTab('shop');
+        }}
         onAddToPlaylist={setAddSong}
       />
       <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} />
