@@ -23,12 +23,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Song links from the AR scanner: stashboxradio://song/<key> plays the song in the app. -->
+            <!-- Links from the AR scanner: stashboxradio://song/<key> plays the song, stashboxradio://shop/<key> opens its merch in Shop. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="stashboxradio" android:host="song" />
+                <data android:scheme="stashboxradio" android:host="shop" />
             </intent-filter>
 
         </activity>

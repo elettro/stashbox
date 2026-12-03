@@ -10,11 +10,11 @@ import { Library } from './screens/Library';
 import { Shop } from './screens/Shop';
 import { Shows } from './screens/Shows';
 import { AR } from './screens/AR';
-import { songKeyFromLink, songTimeFromLink } from './lib/ar';
+import { shopKeyFromLink, songKeyFromLink, songTimeFromLink } from './lib/ar';
 import { ScanIcon, TicketIcon } from './components/Icons3';
 import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
-import { NowPlaying } from './components/NowPlaying';
+import { merchQuery, NowPlaying } from './components/NowPlaying';
 import { AdBreak } from './components/AdBreak';
 import { CartIcon, LibraryIcon, RadioIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
@@ -55,6 +55,16 @@ export function App() {
   songsRef.current = songs;
   useEffect(() => {
     const handle = CapApp.addListener('appUrlOpen', ({ url }) => {
+      // Buy on a scanned song: the app's own Shop, searching for that song's merch (as Merch on Now Playing does).
+      const shopKey = shopKeyFromLink(url);
+      if (shopKey) {
+        void Browser.close().catch(() => {});
+        const song = songsRef.current.find((s) => s.key === shopKey);
+        setNowPlayingOpen(false);
+        setShopRequest((r) => ({ query: song ? merchQuery(song) : '', n: r.n + 1 }));
+        setTab('shop');
+        return;
+      }
       const key = songKeyFromLink(url);
       if (!key) return;
       void Browser.close().catch(() => {});

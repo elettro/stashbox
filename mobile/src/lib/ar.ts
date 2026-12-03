@@ -12,6 +12,7 @@
 export const AR_SCANNER_URL = 'https://ar.stashbox.com/stashbox/radio?app=stashbox';
 
 export const APP_SONG_LINK = 'stashboxradio://song/';
+export const APP_SHOP_LINK = 'stashboxradio://shop/';
 
 /**
  * Where in the song the scanner was when Listen was tapped (stashboxradio://song/<key>?t=<seconds>), so the
@@ -42,6 +43,21 @@ export function songKeyFromLink(link: string): string {
     const url = new URL(text);
     if (!/(^|\.)stashbox\.com$/i.test(url.hostname) || !url.pathname.startsWith('/radio')) return '';
     return url.searchParams.get('song') || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The song whose merch a link asks the app's Shop to show (the scanner's Buy button opens
+ * stashboxradio://shop/<key>), or '' when it is not a shop link.
+ */
+export function shopKeyFromLink(link: string): string {
+  const text = String(link || '').trim();
+  if (!text.toLowerCase().startsWith(APP_SHOP_LINK)) return '';
+  const rest = text.slice(APP_SHOP_LINK.length).split(/[?#]/)[0].replace(/\/+$/, '');
+  try {
+    return decodeURIComponent(rest);
   } catch {
     return '';
   }
