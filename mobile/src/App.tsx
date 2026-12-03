@@ -5,15 +5,17 @@ import { loadCachedCatalog, saveCachedCatalog } from './lib/storage';
 import { Home } from './screens/Home';
 import { Search } from './screens/Search';
 import { Library } from './screens/Library';
+import { Shop } from './screens/Shop';
+import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
-import { LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
+import { BagIcon, LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
 import { counts } from './lib/counts';
 
-type Tab = 'radio' | 'search' | 'library';
+type Tab = 'radio' | 'search' | 'shop' | 'library';
 
 export function App() {
   const [songs, setSongs] = useState<Song[]>([]);
@@ -46,6 +48,7 @@ export function App() {
     });
     void load(controller.signal);
     void account.start();
+    void cart.load();
     return () => controller.abort();
   }, []);
 
@@ -57,7 +60,9 @@ export function App() {
             Browser preview. In the iPhone and Android apps, music keeps playing with the screen locked.
           </p>
         )}
-        {error && !songs.length ? (
+        {tab === 'shop' ? (
+          <Shop />
+        ) : error && !songs.length ? (
           <div className="empty-state">
             <h2>Offline</h2>
             <p>{error}</p>
@@ -80,6 +85,7 @@ export function App() {
         {([
           ['radio', 'Radio', <RadioIcon key="r" />],
           ['search', 'Search', <SearchIcon key="s" />],
+          ['shop', 'Shop', <BagIcon key="b" />],
           ['library', 'Library', <LibraryIcon key="l" />]
         ] as const).map(([id, label, icon]) => (
           <button

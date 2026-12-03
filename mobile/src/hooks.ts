@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { counts, type Counts } from './lib/counts';
 import type { Song } from './lib/catalog';
+import { cart, type CartLine } from './lib/shop';
 import { player, type PlayerState } from './lib/player';
 import { account, type AccountState } from './lib/account';
 
@@ -19,4 +20,8 @@ export function useAccount(): AccountState {
 export function useCounts(song: Song | undefined): Counts {
   useSyncExternalStore(counts.subscribe, counts.getVersion);
   return song ? counts.get(song) : { likes: 0, shares: 0 };
+}
+
+export function useCart(): CartLine[] {
+  return useSyncExternalStore(cart.subscribe, cart.snapshot);
 }
