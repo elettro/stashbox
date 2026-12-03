@@ -12,6 +12,7 @@ import { ScanIcon, TicketIcon } from './components/Icons3';
 import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
+import { AdBreak } from './components/AdBreak';
 import { BagIcon, LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
@@ -117,6 +118,7 @@ export function App() {
       />
       <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} />
       <AddToPlaylistSheet song={addSong} onClose={() => setAddSong(null)} />
+      <AdBreak />
     </div>
   );
 }
