@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { resumeStep, type ResumeSeek } from './resume';
 import { App } from '@capacitor/app';
 import {
   Playlist,
@@ -115,7 +116,7 @@ class Player {
 
   /** Replace the queue and start playing at `startIndex`. */
   /** Where to jump once the first song starts (a song handed over from the AR scanner keeps its place). */
-  private pendingSeek: { key: string; at: number } | null = null;
+  private pendingSeek: ResumeSeek | null = null;
 
   async playQueue(allSongs: Song[], startIndex = 0, startAt = 0): Promise<void> {
     if (!allSongs.length) return;
@@ -139,7 +140,7 @@ class Player {
     this.planned = null;
     this.userMove = true;
     this.items = songs.map((s) => s.key);
-    this.pendingSeek = startAt > 1 && songs[index] === start ? { key: start.key, at: startAt } : null;
+    this.pendingSeek = startAt > 1 && songs[index] === start ? { key: start.key, at: startAt, tries: 0, last: 0 } : null;
     await Playlist.setPlaylistItems({
       items: songs.map(toTrack),
       options: { playFromId: songs[index].key, retainPosition: false, startPaused: false }
@@ -308,6 +309,19 @@ class Player {
     if (song) void this.planBreak(song).catch(() => undefined);
   }
 
+  /**
+   * A song handed over from AR carries on from the same moment. The native player can ignore a seek sent before the
+   * stream is ready, so the seek is sent again (a few times, spaced out) until the position shows it took.
+   */
+  private tryResume(trackId: string, position: number, duration: number): void {
+    const step = resumeStep(this.pendingSeek, { trackId: trackId || this.currentId, position, duration, now: Date.now() });
+    if (step === 'done') this.pendingSeek = null;
+    else if (step === 'seek' && this.pendingSeek) {
+      this.pendingSeek = { ...this.pendingSeek, tries: this.pendingSeek.tries + 1, last: Date.now() };
+      void this.seek(this.pendingSeek.at).catch(() => undefined);
+    }
+  }
+
   async seek(seconds: number): Promise<void> {
     if (this.state.ad) return;
     await Playlist.seekTo({ position: Math.max(0, seconds) });
@@ -346,11 +360,7 @@ class Player {
         this.set({ status: 'loading' });
         break;
       case RmxAudioStatusMessage.RMXSTATUS_PLAYING:
-        if (this.pendingSeek && trackId === this.pendingSeek.key) {
-          const at = this.pendingSeek.at;
-          this.pendingSeek = null;
-          void this.seek(at).catch(() => undefined);
-        }
+        this.tryResume(trackId, 0, this.state.duration); // position unknown here (seek() sets it optimistically)
         this.tracker.playing();
         this.set({ status: 'playing', error: '' });
         break;
@@ -376,6 +386,7 @@ class Player {
             position: Number(update.currentPosition) || 0,
             duration: Number(update.duration) || this.state.duration
           });
+          this.tryResume(trackId, Number(update.currentPosition) || 0, this.state.duration);
         }
         break;
       case RmxAudioStatusMessage.RMXSTATUS_ERROR:
