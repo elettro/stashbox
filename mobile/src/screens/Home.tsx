@@ -2,7 +2,7 @@ import { buildShelves, shuffle, type Song } from '../lib/catalog';
 import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
 import { Artwork } from '../components/Artwork';
-import { ShuffleIcon } from '../components/Icons';
+import { SearchIcon, ShuffleIcon } from '../components/Icons';
 import { useState } from 'react';
 import { AllSongs, type BrowseStart } from './AllSongs';
 import type { Shelf } from '../lib/catalog';
@@ -14,7 +14,7 @@ function startFor(shelf: Shelf): BrowseStart {
   return { filter: { kind: 'all' }, sort: 'newest' };
 }
 
-export function Home({ songs }: { songs: Song[] }) {
+export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void }) {
   const state = usePlayer();
   const currentKey = state.queue[state.index]?.key;
   const shelves = buildShelves(songs);
@@ -25,7 +25,12 @@ export function Home({ songs }: { songs: Song[] }) {
   return (
     <div className="screen">
       <header className="hero">
-        <p className="eyebrow">Stashbox Radio</p>
+        <div className="hero__top">
+          <p className="eyebrow">Stashbox Radio</p>
+          <button className="icon-button hero__search" onClick={onSearch} aria-label="Search">
+            <SearchIcon />
+          </button>
+        </div>
         <h1>Original music, all day.</h1>
         <button className="cta" onClick={() => player.playQueue(shuffle(songs))} disabled={!songs.length}>
           <ShuffleIcon /> Start the radio

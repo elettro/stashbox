@@ -106,7 +106,7 @@ h1, h2, p { margin: 0; }
 .tab-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--tab-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
-  display: grid; grid-template-columns: repeat(6, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: rgba(12, 12, 14, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
 }
@@ -398,3 +398,8 @@ h1, h2, p { margin: 0; }
 .ad-break__time { flex: 1; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
 .ad-break__skip { min-width: 120px; padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.12); color: #fff; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .ad-break__skip:disabled { opacity: 0.6; }
+
+/* Search lives at the top right of the Radio page */
+.hero__top { display: flex; align-items: center; justify-content: space-between; margin-top: -6px; }
+.hero__search { width: 44px; height: 44px; margin-right: -8px; }
+.hero__search svg { width: 26px; height: 26px; }

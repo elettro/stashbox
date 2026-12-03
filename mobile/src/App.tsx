@@ -13,7 +13,7 @@ import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
 import { AdBreak } from './components/AdBreak';
-import { BagIcon, LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
+import { BagIcon, LibraryIcon, RadioIcon } from './components/Icons';
 import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
@@ -79,9 +79,9 @@ export function App() {
         ) : loading && !songs.length ? (
           <div className="empty-state"><p className="muted">Loading the catalog…</p></div>
         ) : tab === 'radio' ? (
-          <Home songs={songs} />
+          <Home songs={songs} onSearch={() => setTab('search')} />
         ) : tab === 'search' ? (
-          <Search songs={songs} />
+          <Search songs={songs} onBack={() => setTab('radio')} />
         ) : (
           <Library songs={songs} onSignIn={() => setAuthOpen(true)} />
         )}
@@ -92,7 +92,6 @@ export function App() {
       <nav className="tab-bar" aria-label="Main">
         {([
           ['radio', 'Radio', <RadioIcon key="r" />],
-          ['search', 'Search', <SearchIcon key="s" />],
           ['shop', 'Shop', <BagIcon key="b" />],
           ['shows', 'Shows', <TicketIcon key="t" />],
           ['ar', 'AR', <ScanIcon key="a" />],
@@ -100,7 +99,7 @@ export function App() {
         ] as const).map(([id, label, icon]) => (
           <button
             key={id}
-            className={`tab${tab === id ? ' is-active' : ''}`}
+            className={`tab${tab === id || (id === 'radio' && tab === 'search') ? ' is-active' : ''}`}
             onClick={() => setTab(id)}
             aria-current={tab === id ? 'page' : undefined}
           >
