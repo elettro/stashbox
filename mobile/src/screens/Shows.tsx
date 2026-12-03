@@ -4,6 +4,7 @@ import { Share } from '@capacitor/share';
 import { bundledShows, cachedShows, fetchShows, formatShowDate, type Show } from '../lib/shows';
 import { Sheet } from '../components/Sheet';
 import { ShareIcon } from '../components/Icons';
+import { FilmSection } from './MultiCam';
 
 function Flyer({ show, className }: { show: Show; className: string }) {
   const [failed, setFailed] = useState(false);
@@ -20,7 +21,7 @@ function Flyer({ show, className }: { show: Show; className: string }) {
   );
 }
 
-export function Shows() {
+export function Shows({ onSignIn }: { onSignIn: () => void }) {
   const [shows, setShows] = useState<Show[]>(bundledShows);
   const [open, setOpen] = useState<Show | null>(null);
 
@@ -38,6 +39,7 @@ export function Shows() {
   return (
     <div className="screen shows">
       <h1 className="screen__title">Shows</h1>
+      <FilmSection onSignIn={onSignIn} />
       <div className="show-list">
         {shows.map((show) => {
           const next = show.dates[0];

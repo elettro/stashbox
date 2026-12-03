@@ -18,6 +18,8 @@ import { AuthSheet } from './components/AuthSheet';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { account } from './lib/account';
 import { counts } from './lib/counts';
+import { MULTICAM_ENABLED } from './lib/config';
+import { uploads } from './lib/multicam-uploads';
 
 type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'ar' | 'library';
 
@@ -53,6 +55,8 @@ export function App() {
     void load(controller.signal);
     void account.start();
     void cart.load();
+    // Multi-Cam clips still sending from last time pick up again.
+    if (MULTICAM_ENABLED) void uploads.start();
     return () => controller.abort();
   }, []);
 
@@ -67,7 +71,7 @@ export function App() {
         {tab === 'shop' ? (
           <Shop />
         ) : tab === 'shows' ? (
-          <Shows />
+          <Shows onSignIn={() => setAuthOpen(true)} />
         ) : tab === 'ar' ? (
           <AR />
         ) : error && !songs.length ? (

@@ -43,6 +43,10 @@
       </array>
     </dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Multi-Cam uses the camera so you can film Stashbox shows and scan the band's QR code.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Multi-Cam records sound with your video so the band can line up every angle with the music.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
@@ -50,6 +54,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
