@@ -14,6 +14,16 @@ export const AR_SCANNER_URL = 'https://ar.stashbox.com/stashbox/radio?app=stashb
 export const APP_SONG_LINK = 'stashboxradio://song/';
 
 /**
+ * Where in the song the scanner was when Listen was tapped (stashboxradio://song/<key>?t=<seconds>), so the
+ * app carries on from the same moment. 0 when the link has no usable time.
+ */
+export function songTimeFromLink(link: string): number {
+  const m = /[?&]t=([0-9]+(?:\.[0-9]+)?)/.exec(String(link || ''));
+  const t = m ? Number(m[1]) : 0;
+  return Number.isFinite(t) && t > 0 && t < 6 * 3600 ? t : 0;
+}
+
+/**
  * The song key a link asks the app to play, or '' when it is not a song link.
  * Accepts the app's own stashboxradio://song/<key> and the Radio web page's
  * https://stashbox.com/radio/?song=<key>.

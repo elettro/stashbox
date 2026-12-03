@@ -10,7 +10,7 @@ import { Library } from './screens/Library';
 import { Shop } from './screens/Shop';
 import { Shows } from './screens/Shows';
 import { AR } from './screens/AR';
-import { songKeyFromLink } from './lib/ar';
+import { songKeyFromLink, songTimeFromLink } from './lib/ar';
 import { ScanIcon, TicketIcon } from './components/Icons3';
 import { cart } from './lib/shop';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -50,7 +50,7 @@ export function App() {
   }, [toast]);
 
   // A song link from the AR scanner (its Listen button or "My scanned playlist"): close the camera
-  // and play that song here, in the app's own player, with the rest of the catalog after it.
+  // and play that song here, in the app's own player, from where the scanner was, with the rest of the catalog after it.
   const songsRef = useRef<Song[]>(songs);
   songsRef.current = songs;
   useEffect(() => {
@@ -63,7 +63,7 @@ export function App() {
       setTab('radio');
       if (index < 0) return; // not in this phone's catalog yet: land on Radio
       setNowPlayingOpen(true);
-      void player.playQueue(list, index);
+      void player.playQueue(list, index, songTimeFromLink(url)); // carries on where the scanner was
     });
     return () => {
       void handle.then((h) => h.remove());

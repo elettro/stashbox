@@ -114,7 +114,10 @@ class Player {
   }
 
   /** Replace the queue and start playing at `startIndex`. */
-  async playQueue(allSongs: Song[], startIndex = 0): Promise<void> {
+  /** Where to jump once the first song starts (a song handed over from the AR scanner keeps its place). */
+  private pendingSeek: { key: string; at: number } | null = null;
+
+  async playQueue(allSongs: Song[], startIndex = 0, startAt = 0): Promise<void> {
     if (!allSongs.length) return;
     let songs = allSongs;
     let start = allSongs[Math.min(Math.max(startIndex, 0), allSongs.length - 1)];
@@ -136,6 +139,7 @@ class Player {
     this.planned = null;
     this.userMove = true;
     this.items = songs.map((s) => s.key);
+    this.pendingSeek = startAt > 1 && songs[index] === start ? { key: start.key, at: startAt } : null;
     await Playlist.setPlaylistItems({
       items: songs.map(toTrack),
       options: { playFromId: songs[index].key, retainPosition: false, startPaused: false }
@@ -342,6 +346,11 @@ class Player {
         this.set({ status: 'loading' });
         break;
       case RmxAudioStatusMessage.RMXSTATUS_PLAYING:
+        if (this.pendingSeek && trackId === this.pendingSeek.key) {
+          const at = this.pendingSeek.at;
+          this.pendingSeek = null;
+          void this.seek(at).catch(() => undefined);
+        }
         this.tracker.playing();
         this.set({ status: 'playing', error: '' });
         break;
