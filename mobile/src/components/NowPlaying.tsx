@@ -9,6 +9,8 @@ import { account } from '../lib/account';
 import type { Song } from '../lib/catalog';
 import { HeartIcon, PlusIcon } from './Icons2';
 import { Artwork } from './Artwork';
+import { ZoomArea } from './ZoomArea';
+import type { Swipe } from '../lib/gestures';
 import { SaveSongButton } from './SaveButton';
 import { CartIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
 
@@ -49,6 +51,12 @@ export function NowPlaying({
   const songCounts = useCounts(song);
   const [scrub, setScrub] = useState<number | null>(null);
   useEffect(() => setScrub(null), [song?.key]);
+  const [nudge, setNudge] = useState<Swipe | null>(null);
+  useEffect(() => {
+    if (!nudge) return;
+    const t = setTimeout(() => setNudge(null), 200);
+    return () => clearTimeout(t);
+  }, [nudge]);
   if (!song) return null;
 
   const playing = state.status === 'playing' || state.status === 'loading';
@@ -89,7 +97,20 @@ export function NowPlaying({
         <span className="icon-button" />
       </header>
 
-      <Artwork src={song.artwork} alt={`${song.title} artwork`} className="now-playing__art" />
+      <ZoomArea
+        className={`now-playing__art${nudge ? ` is-nudge-${nudge}` : ''}`}
+        snapBack
+        onSwipe={(swipe) => {
+          // Up: a random song. Left: next. Right: back to the last song played.
+          if (swipe === 'down') return;
+          setNudge(swipe);
+          if (swipe === 'up') void player.shuffle();
+          else if (swipe === 'left') void player.next();
+          else void player.lastPlayed();
+        }}
+      >
+        <Artwork src={song.artwork} alt={`${song.title} artwork`} />
+      </ZoomArea>
 
       <div className="now-playing__title-row">
         <div className="now-playing__titles">

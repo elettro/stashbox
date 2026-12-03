@@ -80,6 +80,10 @@ class Player {
   /** Set by our own Next/Back/new queue, so that change doesn't count as a song finishing. */
   private userMove = false;
   private adSeq = 0;
+  /** Songs played before this one, newest last (for "go back to the last song played"). */
+  private history: string[] = [];
+  private lastSong = '';
+  private goingBack = false;
 
   constructor() {
     this.ads.isSaved = (id) => offline.isSaved(adId(id));
@@ -128,6 +132,7 @@ class Player {
     const index = Math.min(Math.max(startIndex, 0), songs.length - 1);
     this.set({ queue: songs, ad: null, index, status: 'loading', position: 0, duration: 0, error: '' });
     this.tracker.trackChanged(songs[index]);
+    this.noteSong(songs[index].key);
     this.planned = null;
     this.userMove = true;
     this.items = songs.map((s) => s.key);
@@ -168,6 +173,44 @@ class Player {
     await this.dropPlannedBreak();
     this.userMove = true;
     await Playlist.skipBack();
+  }
+
+  /** Jump to a random other song in the queue (swipe up on the art). */
+  async shuffle(): Promise<void> {
+    if (this.state.ad) return;
+    const current = this.current;
+    const others = this.state.queue.filter((s) => s.key !== current?.key);
+    if (!others.length) return;
+    await this.jumpTo(others[Math.floor(Math.random() * others.length)].key);
+  }
+
+  /** Go back to the song played before this one, even after a shuffle (swipe right on the art). */
+  async lastPlayed(): Promise<void> {
+    if (this.state.ad) return;
+    const current = this.current?.key;
+    while (this.history.length) {
+      const key = this.history.pop()!;
+      if (key !== current && this.state.queue.some((s) => s.key === key)) {
+        this.goingBack = true;
+        return this.jumpTo(key);
+      }
+    }
+    return this.previous();
+  }
+
+  private async jumpTo(key: string): Promise<void> {
+    await this.dropPlannedBreak();
+    this.userMove = true;
+    await Playlist.playTrackById({ id: key });
+  }
+
+  private noteSong(key: string): void {
+    if (this.lastSong && this.lastSong !== key && !this.goingBack) {
+      this.history.push(this.lastSong);
+      if (this.history.length > 100) this.history.shift();
+    }
+    this.goingBack = false;
+    this.lastSong = key;
   }
 
   /** Skip the ad playing now, if the admin allows it yet. */
@@ -256,6 +299,7 @@ class Player {
     const index = this.state.queue.findIndex((s) => s.key === nextId);
     const song = this.state.queue[index >= 0 ? index : fallbackIndex] ?? null;
     this.tracker.trackChanged(song);
+    if (song) this.noteSong(song.key);
     this.set({ ad: null, index: index >= 0 ? index : fallbackIndex, position: 0, duration: 0 });
     if (song) void this.planBreak(song).catch(() => undefined);
   }

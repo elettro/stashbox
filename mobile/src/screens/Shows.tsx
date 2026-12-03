@@ -4,6 +4,8 @@ import { Share } from '@capacitor/share';
 import { bundledShows, cachedShows, fetchShows, formatShowDate, type Show } from '../lib/shows';
 import { Sheet } from '../components/Sheet';
 import { ShareIcon } from '../components/Icons';
+import { CloseIcon } from '../components/Icons2';
+import { ZoomArea } from '../components/ZoomArea';
 import { FilmSection } from './MultiCam';
 
 function Flyer({ show, className }: { show: Show; className: string }) {
@@ -61,12 +63,33 @@ export function Shows({ onSignIn }: { onSignIn: () => void }) {
   );
 }
 
+/** Full-screen flyer: pinch to zoom, drag to look around, double-tap to zoom in or out. */
+function FlyerViewer({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
+  return (
+    <div className="flyer-viewer" role="dialog" aria-label={`${title} flyer`}>
+      <div className="flyer-viewer__bar">
+        <span className="flyer-viewer__hint">Pinch to zoom</span>
+        <button className="icon-button" onClick={onClose} aria-label="Close flyer">
+          <CloseIcon />
+        </button>
+      </div>
+      <ZoomArea className="flyer-viewer__zoom" doubleTap>
+        <img src={src} alt={`${title} flyer`} draggable={false} />
+      </ZoomArea>
+    </div>
+  );
+}
+
 function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }) {
+  const [viewing, setViewing] = useState(false);
+  useEffect(() => setViewing(false), [show]);
   if (!show) return null;
   const share = () =>
     Share.share({ title: show.title, text: `${show.title} with Stashbox`, url: show.moreUrl || show.bookUrl }).catch(() => undefined);
   const firstTickets = show.dates.find((d) => d.ticketUrl);
   return (
+    <>
+    {viewing && show.flyer && <FlyerViewer src={show.flyer} title={show.title} onClose={() => setViewing(false)} />}
     <Sheet
       open
       title={show.title}
@@ -85,7 +108,7 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
       }
     >
       {show.flyer ? (
-        <button className="show-flyer-button" onClick={() => Browser.open({ url: show.flyer })} aria-label="Open the full flyer">
+        <button className="show-flyer-button" onClick={() => setViewing(true)} aria-label="Open the full flyer">
           <Flyer show={show} className="show-flyer" />
           <span className="show-flyer-button__hint">Tap to zoom</span>
         </button>
@@ -119,5 +142,6 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
         <button className="link-button show-more" onClick={() => Browser.open({ url: show.moreUrl })}>More about this show</button>
       )}
     </Sheet>
+    </>
   );
 }
