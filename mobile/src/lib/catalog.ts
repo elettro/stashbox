@@ -210,3 +210,39 @@ export function filterSongs(songs: readonly Song[], filter: SongFilter, query = 
     : songs.slice();
   return query.trim() ? searchSongs(base, query) : base;
 }
+
+export interface Mood {
+  /** Lowercase key, so "Chill" and "chill" are one mood. */
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** Every mood in the catalog, most-tagged first. */
+export function moodList(songs: Song[]): Mood[] {
+  const moods = new Map<string, { labels: Map<string, number>; songs: Set<string> }>();
+  for (const song of songs) {
+    for (const raw of song.moods) {
+      const label = raw.trim();
+      const key = label.toLowerCase();
+      if (!key) continue;
+      const entry = moods.get(key) ?? { labels: new Map(), songs: new Set() };
+      entry.labels.set(label, (entry.labels.get(label) ?? 0) + 1);
+      entry.songs.add(song.key);
+      moods.set(key, entry);
+    }
+  }
+  return [...moods.entries()]
+    .map(([key, e]) => {
+      // Show the spelling most songs use, capitalised.
+      const best = [...e.labels.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0];
+      return { key, label: best.charAt(0).toUpperCase() + best.slice(1), count: e.songs.size };
+    })
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+/** A mood's songs shuffled, then everything else shuffled, so the radio keeps going. */
+export function moodQueue(songs: Song[], moodKey: string, random: () => number = Math.random): Song[] {
+  const matches = (s: Song) => s.moods.some((m) => m.trim().toLowerCase() === moodKey);
+  return [...shuffle(songs.filter(matches), random), ...shuffle(songs.filter((s) => !matches(s)), random)];
+}

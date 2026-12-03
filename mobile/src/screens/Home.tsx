@@ -1,9 +1,9 @@
-import { buildShelves, shuffle, type Song } from '../lib/catalog';
+import { buildShelves, moodList, moodQueue, shuffle, type Song } from '../lib/catalog';
 import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
 import { Artwork } from '../components/Artwork';
 import { SearchIcon, ShuffleIcon } from '../components/Icons';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AllSongs, type BrowseStart } from './AllSongs';
 import type { Shelf } from '../lib/catalog';
 
@@ -19,6 +19,8 @@ export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void 
   const currentKey = state.queue[state.index]?.key;
   const shelves = buildShelves(songs);
   const [browse, setBrowse] = useState<BrowseStart | null>(null);
+  const moods = useMemo(() => moodList(songs), [songs]);
+  const [mood, setMood] = useState('');
 
   if (browse) return <AllSongs songs={songs} start={browse} onBack={() => setBrowse(null)} />;
 
@@ -32,7 +34,25 @@ export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void 
           </button>
         </div>
         <h1>Original music, all day.</h1>
-        <button className="cta" onClick={() => player.playQueue(shuffle(songs))} disabled={!songs.length}>
+        {moods.length > 0 && (
+          <div className="mood-row" role="list" aria-label="Play a mood">
+            {moods.map((m) => (
+              <button
+                key={m.key}
+                role="listitem"
+                className={`mood-pill${mood === m.key ? ' is-active' : ''}`}
+                onClick={() => {
+                  // The mood's songs first, then the radio carries on with everything else.
+                  setMood(m.key);
+                  void player.playQueue(moodQueue(songs, m.key));
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button className="cta" onClick={() => { setMood(''); void player.playQueue(shuffle(songs)); }} disabled={!songs.length}>
           <ShuffleIcon /> Start the radio
         </button>
         <button className="cta cta--secondary" onClick={() => setBrowse({ filter: { kind: 'all' }, sort: 'title' })} disabled={!songs.length}>
