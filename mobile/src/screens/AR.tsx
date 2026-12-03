@@ -4,8 +4,8 @@ import { ScanIcon } from '../components/Icons3';
 
 const STEPS = [
   'Tap Open AR camera and allow the camera.',
-  'Point your phone at a Stashbox cover or any Elettro AR artwork.',
-  'Hold steady. The video, gallery or card plays right on the cover.'
+  'Point your phone at a Stashbox Radio song cover or any Elettro AR artwork. With a grid of covers, the one in the middle plays.',
+  'Tap Sound on to hear it. Listen plays the song here in the app, and Playlist keeps every song you scanned.'
 ];
 
 export function AR() {

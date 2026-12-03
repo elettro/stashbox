@@ -26,6 +26,7 @@ function Flyer({ show, className }: { show: Show; className: string }) {
 export function Shows({ onSignIn }: { onSignIn: () => void }) {
   const [shows, setShows] = useState<Show[]>(bundledShows);
   const [open, setOpen] = useState<Show | null>(null);
+  const [zoomed, setZoomed] = useState<Show | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -46,19 +47,27 @@ export function Shows({ onSignIn }: { onSignIn: () => void }) {
         {shows.map((show) => {
           const next = show.dates[0];
           return (
-            <button key={show.id} className="show-card" onClick={() => setOpen(show)}>
-              <Flyer show={show} className="show-card__flyer" />
-              <span className="show-card__text">
+            <div key={show.id} className="show-card">
+              {/* Tap the flyer: full screen, pinch to zoom. Tap the name: the show's dates, tickets and booking. */}
+              <button
+                className="show-card__open"
+                onClick={() => (show.flyer ? setZoomed(show) : setOpen(show))}
+                aria-label={show.flyer ? `Zoom into the ${show.title} flyer` : `Open ${show.title}`}
+              >
+                <Flyer show={show} className="show-card__flyer" />
+              </button>
+              <button className="show-card__open show-card__text" onClick={() => setOpen(show)}>
                 <span className="show-card__title">{show.title}</span>
                 <span className="show-card__meta">
                   {next ? `${formatShowDate(next)}${next.venue ? ` · ${next.venue}` : ''}` : 'Available to book'}
                 </span>
-              </span>
-            </button>
+              </button>
+            </div>
           );
         })}
       </div>
       <ShowSheet show={open} onClose={() => setOpen(null)} />
+      {zoomed?.flyer && <FlyerViewer src={zoomed.flyer} title={zoomed.title} onClose={() => setZoomed(null)} />}
     </div>
   );
 }
