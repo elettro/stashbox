@@ -10,6 +10,7 @@ import { account } from '../lib/account';
 import type { Song } from '../lib/catalog';
 import { HeartIcon, PlusIcon } from './Icons2';
 import { Artwork } from './Artwork';
+import { SaveSongButton } from './SaveButton';
 import { BagIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
 
 function formatTime(seconds: number): string {
@@ -132,12 +133,13 @@ export function NowPlaying({
         </button>
       </div>
 
-      {state.status === 'error' && <p className="notice">This song couldn't play. Try the next one.</p>}
+      {state.status === 'error' && <p className="notice">{state.error && /offline|saved/i.test(state.error) ? state.error : "This song couldn't play. Try the next one."}</p>}
 
       <div className="now-playing__actions">
         <button className="pill" onClick={() => (signedIn ? onAddToPlaylist(song) : onRequireSignIn())}>
           <PlusIcon /> Playlist
         </button>
+        <SaveSongButton song={song} />
         {song.shopUrl && (
           <button className="pill" onClick={() => Browser.open({ url: song.shopUrl })}>
             <BagIcon /> Merch

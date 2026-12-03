@@ -48,11 +48,16 @@ describe('picking a break', () => {
   });
 });
 
+function memCache() {
+  let v: string | null = null;
+  return { get: async () => v, set: async (x: string) => void (v = x) };
+}
+
 describe('AdBreaks cadence', () => {
   const setup = (settings: Record<string, unknown>, rows = [row()]) => {
     const post = vi.fn().mockResolvedValue(undefined);
     const fetchJson = vi.fn(async (url: string) => (url.endsWith('/ad-settings') ? { settings } : { ads: rows }));
-    return { breaks: new AdBreaks(fetchJson, post, 'test'), post, fetchJson };
+    return { breaks: new AdBreaks(fetchJson, post, 'test', memCache()), post, fetchJson };
   };
 
   it('owes a break after every song at interval 1', async () => {
@@ -79,7 +84,7 @@ describe('AdBreaks cadence', () => {
     const off = setup({ ads_enabled: false });
     await off.breaks.refresh(true);
     expect(off.breaks.breakAfterCurrentSong()).toHaveLength(0);
-    const down = new AdBreaks(vi.fn().mockRejectedValue(new Error('offline')), vi.fn(), 'test');
+    const down = new AdBreaks(vi.fn().mockRejectedValue(new Error('offline')), vi.fn(), 'test', memCache());
     await down.refresh(true);
     expect(down.breakAfterCurrentSong()).toHaveLength(0);
   });
@@ -91,5 +96,22 @@ describe('AdBreaks cadence', () => {
     breaks.track(ad, 'ad_start');
     expect(breaks.breakAfterCurrentSong()).toHaveLength(0);
     expect(post.mock.calls[0][0]).toMatchObject({ ad_id: 'a1', event_type: 'ad_start', source: 'test', page: 'app' });
+  });
+
+  it('offline, uses the last admin settings with only saved ads', async () => {
+    const cache = memCache();
+    let online = true;
+    const fetchJson = vi.fn(async (url: string) => {
+      if (!online) throw new Error('offline');
+      return url.endsWith('/ad-settings') ? { settings: { ads_enabled: true, break_interval: 1 } } : { ads: [row({ id: 'saved' }), row({ id: 'not' })] };
+    });
+    const breaks = new AdBreaks(fetchJson, vi.fn().mockResolvedValue(undefined), 'test', cache);
+    await breaks.refresh(true);
+    online = false;
+    await breaks.refresh(true);
+    expect(breaks.offlineOnly).toBe(true);
+    expect(breaks.breakAfterCurrentSong()).toHaveLength(0);
+    breaks.isSaved = (id) => id === 'saved';
+    expect(breaks.breakAfterCurrentSong().map((a) => a.id)).toEqual(['saved']);
   });
 });

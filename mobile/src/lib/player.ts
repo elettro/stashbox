@@ -11,6 +11,8 @@ import type { Song } from './catalog';
 import { PlayTracker, postTrackEvent, type TrackEvent } from './tracker';
 import { account } from './account';
 import { AdBreaks, type Ad, type AdEvent } from './ads';
+import { adId, offline, songId } from './offline';
+import { outbox } from './outbox';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -40,7 +42,7 @@ const AD_PREFIX = 'ad~';
 const isAdId = (id: string | undefined) => Boolean(id && id.startsWith(AD_PREFIX));
 
 function adTrack(ad: Ad, id: string): AudioTrack {
-  return { trackId: id, assetUrl: ad.mediaUrl, title: ad.title, artist: 'Sponsored · Stashbox Radio', album: 'Stashbox Radio', albumArt: ad.posterUrl || undefined, isStream: false };
+  return { trackId: id, assetUrl: offline.localUrl(adId(ad.id)) ?? ad.mediaUrl, title: ad.title, artist: 'Sponsored · Stashbox Radio', album: 'Stashbox Radio', albumArt: ad.posterUrl || undefined, isStream: false };
 }
 
 interface PlannedBreak {
@@ -53,7 +55,8 @@ interface PlannedBreak {
 function toTrack(song: Song): AudioTrack {
   return {
     trackId: song.key,
-    assetUrl: song.streamUrl,
+    // A saved copy plays with no signal (and saves data).
+    assetUrl: offline.localUrl(songId(song.key)) ?? song.streamUrl,
     title: song.title,
     artist: song.artist,
     album: song.album,
@@ -77,6 +80,14 @@ class Player {
   /** Set by our own Next/Back/new queue, so that change doesn't count as a song finishing. */
   private userMove = false;
   private adSeq = 0;
+
+  constructor() {
+    this.ads.isSaved = (id) => offline.isSaved(adId(id));
+    offline.onOnline(() => {
+      void outbox.flush();
+      void this.ads.refresh(true);
+    });
+  }
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
   private tracker = new PlayTracker(async (event: TrackEvent) => {
@@ -99,8 +110,20 @@ class Player {
   }
 
   /** Replace the queue and start playing at `startIndex`. */
-  async playQueue(songs: Song[], startIndex = 0): Promise<void> {
-    if (!songs.length) return;
+  async playQueue(allSongs: Song[], startIndex = 0): Promise<void> {
+    if (!allSongs.length) return;
+    let songs = allSongs;
+    let start = allSongs[Math.min(Math.max(startIndex, 0), allSongs.length - 1)];
+    if (!offline.snapshot.online) {
+      // No signal: play only what's saved on the phone.
+      songs = allSongs.filter((s) => offline.isSaved(songId(s.key)));
+      if (!songs.length || !songs.includes(start)) {
+        this.set({ error: songs.length ? `"${start.title}" isn't saved on this phone. Connect to play it.` : "You're offline. Save songs in Library > Downloads to play them without a signal." });
+        if (!songs.length) return;
+        start = songs[0];
+      }
+    }
+    startIndex = songs.indexOf(start);
     await this.init();
     const index = Math.min(Math.max(startIndex, 0), songs.length - 1);
     this.set({ queue: songs, ad: null, index, status: 'loading', position: 0, duration: 0, error: '' });
@@ -118,6 +141,10 @@ class Player {
       this.userMove = false;
     }
     void this.planBreak(songs[index]).catch(() => undefined);
+  }
+
+  clearError(): void {
+    if (this.state.error && this.state.status !== 'error') this.set({ error: '' });
   }
 
   async toggle(): Promise<void> {

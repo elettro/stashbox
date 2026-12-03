@@ -20,6 +20,10 @@ import { account } from './lib/account';
 import { counts } from './lib/counts';
 import { MULTICAM_ENABLED } from './lib/config';
 import { uploads } from './lib/multicam-uploads';
+import { offline } from './lib/offline';
+import { outbox } from './lib/outbox';
+import { player } from './lib/player';
+import { useOffline, usePlayer } from './hooks';
 
 type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'ar' | 'library';
 
@@ -32,6 +36,14 @@ export function App() {
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [addSong, setAddSong] = useState<Song | null>(null);
+  const playerState = usePlayer();
+  const offlineState = useOffline();
+  const toast = playerState.status !== 'error' ? playerState.error : '';
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => player.clearError(), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const load = async (signal?: AbortSignal) => {
     setLoading(true);
@@ -57,6 +69,8 @@ export function App() {
     void cart.load();
     // Multi-Cam clips still sending from last time pick up again.
     if (MULTICAM_ENABLED) void uploads.start();
+    void offline.start();
+    void outbox.flush();
     return () => controller.abort();
   }, []);
 
@@ -90,6 +104,9 @@ export function App() {
           <Library songs={songs} onSignIn={() => setAuthOpen(true)} />
         )}
       </main>
+
+      {!offlineState.online && <p className="offline-banner">You're offline. Songs saved on this phone still play.</p>}
+      {toast && <p className="toast" role="status" onClick={() => player.clearError()}>{toast}</p>}
 
       <MiniPlayer onOpen={() => setNowPlayingOpen(true)} />
 
