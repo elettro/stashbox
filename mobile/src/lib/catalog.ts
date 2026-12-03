@@ -24,6 +24,11 @@ export interface ApiSong {
   created_at?: string | null;
   total_plays?: number | null;
   total_likes?: number | null;
+  like_count?: number | null;
+  likes?: number | null;
+  total_shares?: number | null;
+  share_count?: number | null;
+  shares?: number | null;
   shop_url?: string | null;
   spotify_url?: string | null;
   apple_music_url?: string | null;
@@ -47,10 +52,12 @@ export interface Song {
   createdAt: number;
   plays: number;
   likes: number;
+  shares: number;
   shopUrl: string;
 }
 
 const clean = (value: unknown) => String(value ?? '').trim();
+const maxCount = (...values: unknown[]) => Math.max(0, ...values.map((v) => Number(v) || 0));
 
 function pathOf(url: string): string {
   try {
@@ -96,7 +103,8 @@ export function normalizeSong(row: ApiSong): Song | null {
     live: Boolean(row.live_recording),
     createdAt: Date.parse(clean(row.created_at)) || 0,
     plays: Number(row.total_plays) || 0,
-    likes: Number(row.total_likes) || 0,
+    likes: maxCount(row.total_likes, row.like_count, row.likes),
+    shares: maxCount(row.total_shares, row.share_count, row.shares),
     shopUrl: clean(row.shop_url)
   };
 }
@@ -167,4 +175,38 @@ export function searchSongs(songs: Song[], query: string): Song[] {
     const haystack = [song.title, song.artist, song.album, song.genre, ...song.moods].join(' ').toLowerCase();
     return terms.every((term) => haystack.includes(term));
   });
+}
+
+export type SongSort = 'newest' | 'title' | 'artist' | 'plays' | 'likes';
+
+export const SONG_SORTS: { id: SongSort; label: string }[] = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'title', label: 'A–Z' },
+  { id: 'artist', label: 'Artist' },
+  { id: 'plays', label: 'Most played' },
+  { id: 'likes', label: 'Most liked' }
+];
+
+/** Sort a copy of the list. Ties fall back to title. */
+export function sortSongs(songs: readonly Song[], sort: SongSort, likesOf: (s: Song) => number = (s) => s.likes): Song[] {
+  const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+  const cmp: Record<SongSort, (a: Song, b: Song) => number> = {
+    newest: (a, b) => b.createdAt - a.createdAt || byTitle(a, b),
+    title: byTitle,
+    artist: (a, b) => a.artist.localeCompare(b.artist, undefined, { sensitivity: 'base' }) || byTitle(a, b),
+    plays: (a, b) => b.plays - a.plays || byTitle(a, b),
+    likes: (a, b) => likesOf(b) - likesOf(a) || byTitle(a, b)
+  };
+  return songs.slice().sort(cmp[sort]);
+}
+
+/** A filter for the full song list: everything, featured only, or one genre. */
+export type SongFilter = { kind: 'all' } | { kind: 'featured' } | { kind: 'genre'; genre: string };
+
+export function filterSongs(songs: readonly Song[], filter: SongFilter, query = ''): Song[] {
+  const base =
+    filter.kind === 'featured' ? songs.filter((s) => s.featured)
+    : filter.kind === 'genre' ? songs.filter((s) => s.genre === filter.genre)
+    : songs.slice();
+  return query.trim() ? searchSongs(base, query) : base;
 }

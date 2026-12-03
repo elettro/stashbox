@@ -106,7 +106,7 @@ h1, h2, p { margin: 0; }
 .tab-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--tab-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: rgba(12, 12, 14, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
 }
@@ -228,3 +228,73 @@ h1, h2, p { margin: 0; }
     border-left: 1px solid var(--border); border-right: 1px solid var(--border);
   }
 }
+
+/* ── Like and share counts ──────────────────────────────────────── */
+.social { display: flex; gap: 4px; flex-shrink: 0; }
+.social__button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 48px; padding: 6px 4px; border-radius: 12px; color: var(--text);
+}
+.social__button svg { width: 26px; height: 26px; }
+.social__count { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.social__button.is-liked, .social__button.is-liked .social__count { color: var(--accent); }
+.social__button:active { transform: scale(0.94); }
+
+/* ── Shop ───────────────────────────────────────────────────────── */
+.chip.is-active { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.chip.is-unavailable { opacity: 0.4; text-decoration: line-through; }
+.chips--scroll { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
+.chips--scroll::-webkit-scrollbar { display: none; }
+.chips--scroll .chip { flex: none; }
+.cart-button { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.cart-button svg { width: 26px; height: 26px; }
+.cart-button__badge {
+  position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--accent); color: #111; font-size: 11px; font-weight: 700; display: grid; place-items: center;
+}
+.product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin-top: 12px; }
+.product-card { display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
+.product-card__img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: var(--surface-2); }
+.product-card__title { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; }
+.product-card__price { font-size: 14px; font-weight: 700; color: var(--accent); }
+.cta--secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.shop__more { width: 100%; margin-top: 20px; }
+.shop__site { display: block; margin: 20px auto 8px; }
+.product-gallery { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -20px; padding-inline: 20px; scroll-padding-inline: 20px; scrollbar-width: none; }
+.product-gallery::-webkit-scrollbar { display: none; }
+.product-gallery__img { flex: none; width: 82%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; scroll-snap-align: start; background: var(--surface-2); }
+.product-title { font-size: 20px; font-weight: 700; margin-top: 16px; line-height: 1.3; }
+.product-price { font-size: 18px; font-weight: 700; color: var(--accent); margin-top: 6px; }
+.option-group { border: 0; padding: 0; margin: 16px 0 0; }
+.option-group legend { font-size: 14px; color: var(--muted); }
+.option-group legend strong { color: var(--text); }
+.option-group .chips { margin-top: 8px; }
+.product-add { width: 100%; margin-top: 24px; }
+.product-add:disabled { opacity: 0.5; }
+.product-link { display: block; margin: 14px auto 4px; }
+.cart-lines { list-style: none; padding: 0; margin: 0; }
+.cart-line { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.cart-line__img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex: none; background: var(--surface-2); }
+.cart-line__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 14px; }
+.cart-line__title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qty { display: flex; align-items: center; gap: 4px; flex: none; }
+.qty button { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); font-size: 18px; }
+.qty button:disabled { opacity: 0.4; }
+.qty span { min-width: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.cart-total { display: flex; justify-content: space-between; font-size: 17px; margin-top: 16px; }
+.cart-note { font-size: 13px; margin-top: 4px; }
+.cart-checkout { width: 100%; margin-top: 20px; }
+
+/* ── All songs (See all) ────────────────────────────────────────── */
+.back-button { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-weight: 600; font-size: 16px; padding: 8px 0; margin-left: -6px; }
+.back-button svg { width: 22px; height: 22px; }
+.all-songs .screen__title { margin-top: 0; }
+.all-songs__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.all-songs__actions .cta { justify-content: center; justify-self: stretch; }
+.sort-select { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; }
+.sort-select select {
+  flex: 1; appearance: none; -webkit-appearance: none; padding: 10px 36px 10px 14px; border-radius: 12px;
+  background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238b8d94' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;
+  border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 15px;
+}
+.song-row__stat { flex: none; margin-left: auto; padding-left: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
