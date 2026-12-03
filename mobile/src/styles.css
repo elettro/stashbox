@@ -298,3 +298,24 @@ h1, h2, p { margin: 0; }
   border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 15px;
 }
 .song-row__stat { flex: none; margin-left: auto; padding-left: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ── Shop collections row ───────────────────────────────────────── */
+.collection-row {
+  display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px 16px; padding: 0 16px 4px;
+  scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none;
+}
+.collection-row::-webkit-scrollbar { display: none; }
+.collection-card { flex: none; width: 104px; display: flex; flex-direction: column; gap: 6px; text-align: left; scroll-snap-align: start; }
+.collection-card__img {
+  width: 104px; height: 104px; border-radius: 14px; object-fit: cover; background: var(--surface-2);
+  border: 2px solid transparent;
+}
+.collection-card__img--blank {
+  display: grid; place-items: center; font-size: 36px; font-weight: 800; color: var(--accent);
+  background: linear-gradient(135deg, #2a2418, var(--surface-2));
+}
+.collection-card.is-active .collection-card__img { border-color: var(--accent); }
+.collection-card__title { font-size: 13px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.collection-card.is-active .collection-card__title { color: var(--accent); }
+.collection-heading { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.collection-heading h2 { font-size: 20px; font-weight: 700; }
