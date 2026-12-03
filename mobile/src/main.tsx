@@ -7,6 +7,8 @@ import './styles.css';
 
 if (Capacitor.isNativePlatform()) {
   StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
+} else {
+  document.documentElement.classList.add('is-web');
 }
 
 createRoot(document.getElementById('root')!).render(
