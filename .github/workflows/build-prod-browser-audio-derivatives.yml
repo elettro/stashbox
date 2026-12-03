@@ -3,13 +3,12 @@ name: Build PROD Browser Audio Derivatives
 # Makes 320 kbps MP3 versions of prod songs that only have a WAV master
 # (no entry in radio/desktop/browser-audio-map.js yet), uploads them next to
 # the master in the prod media bucket, and attaches the updated map and a
-# report as an artifact. It does not push to any branch.
+# report as an artifact. It does not push to any branch: copy the new map
+# entries into radio/desktop/browser-audio-map.js, then run
+# `node mobile/scripts/build-audio-map.mjs` for the app. First run: 2026-12-03,
+# 10 songs (run 47047499710).
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-d2xcb9]
-    paths:
-      - '.github/workflows/build-prod-browser-audio-derivatives.yml'
 
 concurrency:
   group: build-prod-browser-audio-derivatives
