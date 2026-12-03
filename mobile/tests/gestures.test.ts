@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifySwipe, clampView, pinchView } from '../src/lib/gestures';
+import { classifySwipe, clampView, outsideContained, pinchView } from '../src/lib/gestures';
 
 describe('classifySwipe', () => {
   it('reads quick straight flicks', () => {
@@ -32,5 +32,16 @@ describe('clampView', () => {
   it('stops panning at the edges', () => {
     expect(clampView({ scale: 2, x: 500, y: -500 }, 200, 300)).toEqual({ scale: 2, x: 100, y: -150 });
     expect(clampView({ scale: 1, x: 40, y: 40 }, 200, 300)).toEqual({ scale: 1, x: 0, y: 0 });
+  });
+});
+
+describe('outsideContained', () => {
+  it('treats a tap on the black bars around a contained picture as outside', () => {
+    const area = { width: 400, height: 800 };
+    const pic = { width: 1000, height: 1000 }; // shown 400 x 400 in the middle
+    expect(outsideContained({ x: 0, y: 0 }, area, pic)).toBe(false);
+    expect(outsideContained({ x: 0, y: 250 }, area, pic)).toBe(true);
+    expect(outsideContained({ x: 150, y: -150 }, area, pic)).toBe(false);
+    expect(outsideContained({ x: 0, y: 250 }, area, { width: 0, height: 0 })).toBe(false); // still loading
   });
 });

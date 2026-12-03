@@ -489,7 +489,11 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
 .now-playing__art.is-nudge-left { transform: translateX(-28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
 .now-playing__art.is-nudge-right { transform: translateX(28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
 .now-playing__art.is-nudge-up { transform: translateY(-28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
-.flyer-viewer { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); }
+.flyer-viewer { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); animation: viewer-bg-in 0.22s ease-out; }
+.flyer-viewer__zoom img { animation: viewer-pic-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes viewer-bg-in { from { background: rgba(0, 0, 0, 0); } to { background: #000; } }
+@keyframes viewer-pic-in { from { transform: scale(0.82); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .flyer-viewer, .flyer-viewer__zoom img { animation: none; } }
 .flyer-viewer__bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; }
 .flyer-viewer__hint { font-size: 13px; color: var(--muted); }
 .flyer-viewer__zoom { flex: 1; overflow: hidden; }

@@ -49,3 +49,13 @@ export function pinchView(
   const cy = (startMid.y - start.y) / start.scale;
   return { scale, x: mid.x - scale * cx, y: mid.y - scale * cy };
 }
+
+/**
+ * Whether a tap (point from the centre of the area) landed outside a picture shown with object-fit: contain.
+ * Unknown picture size counts as inside, so a tap never closes a viewer by accident while the picture loads.
+ */
+export function outsideContained(p: { x: number; y: number }, area: { width: number; height: number }, pic: { width: number; height: number }): boolean {
+  if (!pic.width || !pic.height || !area.width || !area.height) return false;
+  const k = Math.min(area.width / pic.width, area.height / pic.height);
+  return Math.abs(p.x) > (pic.width * k) / 2 || Math.abs(p.y) > (pic.height * k) / 2;
+}
