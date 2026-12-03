@@ -18,8 +18,13 @@ export const ShuffleIcon = () => (
 export const ShareIcon = () => (
   <svg {...base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" /></svg>
 );
-export const BagIcon = () => (
-  <svg {...base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h12l-1 13H7L6 7ZM9 7a3 3 0 0 1 6 0" /></svg>
+/** Shopping cart (Shop tab, Merch button). */
+export const CartIcon = () => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2.5 3.5h2.6l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.3a1.6 1.6 0 0 0 1.6-1.2l1.6-7H6.2" />
+    <circle cx="9.5" cy="20" r="1.4" />
+    <circle cx="17" cy="20" r="1.4" />
+  </svg>
 );
 export const ChevronDownIcon = () => (
   <svg {...base} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>

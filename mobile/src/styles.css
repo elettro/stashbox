@@ -475,3 +475,27 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
 .toggle-row input { width: 22px; height: 22px; accent-color: var(--accent); }
 .offline-banner { position: fixed; left: 0; right: 0; top: 0; z-index: 30; padding: calc(var(--safe-top) + 6px) 16px 6px; background: #3a2a00; color: #ffd98a; font-size: 13px; text-align: center; }
 .toast { position: fixed; left: 16px; right: 16px; z-index: 40; bottom: calc(var(--tab-h) + var(--mini-h) + var(--safe-bottom) + 16px); padding: 12px 16px; border-radius: 12px; background: #2a2a2f; border: 1px solid var(--border); font-size: 14px; line-height: 1.35; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+
+/* Shop opened from Now Playing's Merch button */
+
+/* Pinch zoom (Now Playing art, show flyers) */
+.zoom-area { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.zoom-area__content { width: 100%; height: 100%; transform-origin: center center; will-change: transform; }
+.zoom-area__content > * { width: 100%; height: 100%; }
+.zoom-area.is-zoomed { z-index: 30; }
+.now-playing__art .artwork { border-radius: 16px; object-fit: cover; }
+.now-playing__art.is-nudge-left { transform: translateX(-28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
+.now-playing__art.is-nudge-right { transform: translateX(28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
+.now-playing__art.is-nudge-up { transform: translateY(-28px); opacity: 0.6; transition: transform 0.18s, opacity 0.18s; }
+.flyer-viewer { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); }
+.flyer-viewer__bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; }
+.flyer-viewer__hint { font-size: 13px; color: var(--muted); }
+.flyer-viewer__zoom { flex: 1; overflow: hidden; }
+.flyer-viewer__zoom img { object-fit: contain; display: block; }
+
+/* Radio headline on one line + mood pills */
+.hero h1 { font-size: clamp(22px, 6.6vw, 34px); white-space: nowrap; }
+.mood-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.mood-row::-webkit-scrollbar { display: none; }
+.mood-pill { flex: none; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.mood-pill.is-active { background: var(--accent); border-color: var(--accent); color: #000; }

@@ -7,18 +7,20 @@ import {
   loadCollections,
   loadProducts,
   searchProducts,
+  storeSearchHandles,
   sized,
   type ShopCollection,
   type ShopProduct
 } from '../lib/shop';
 import { useCart } from '../hooks';
-import { BagIcon } from '../components/Icons';
+import { CartIcon } from '../components/Icons';
 import { ProductSheet } from '../components/ProductSheet';
 import { CartSheet } from '../components/CartSheet';
 
 const PAGE = 40;
 
-export function Shop() {
+/** `songQuery` comes from Now Playing's Merch button: show that song's merch. */
+export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; songRequest?: number }) {
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [query, setQuery] = useState('');
@@ -29,6 +31,25 @@ export function Shop() {
   const [collections, setCollections] = useState<ShopCollection[]>([]);
   const [collection, setCollection] = useState<ShopCollection | null>(null);
   const [collectionProducts, setCollectionProducts] = useState<ShopProduct[] | null>(null);
+  // Merch from Now Playing: the store's own search for that song, shown here.
+  const [songHandles, setSongHandles] = useState<string[] | null>(null);
+  const [songLabel, setSongLabel] = useState('');
+  useEffect(() => {
+    if (!songQuery || !songRequest) return;
+    let live = true;
+    setCollection(null);
+    setType('');
+    setQuery(songQuery);
+    setSongLabel(songQuery);
+    setSongHandles(null);
+    window.scrollTo({ top: 0 });
+    storeSearchHandles(songQuery)
+      .then((h) => live && setSongHandles(h))
+      .catch(() => live && setSongHandles([]));
+    return () => {
+      live = false;
+    };
+  }, [songQuery, songRequest]);
   const lines = useCart();
   const cartCount = lines.reduce((n, l) => n + l.qty, 0);
 
@@ -77,7 +98,24 @@ export function Shop() {
   }, [query, type, collection]);
   const source = collection ? collectionProducts ?? [] : products;
   const types = useMemo(() => categories(source), [source]);
-  const results = useMemo(() => searchProducts(source, query, type), [source, query, type]);
+  // The song title sits in the search bar; until it's edited, results come from the store's own search.
+  const songMode = Boolean(songLabel) && query === songLabel && !collection;
+  const songResults = useMemo(() => {
+    if (!songMode) return null;
+    const byHandle = new Map(products.map((p) => [p.handle, p]));
+    // Store search first; if it found nothing we have, fall back to matching titles here.
+    const found = (songHandles ?? []).map((h) => byHandle.get(h)).filter((p): p is ShopProduct => Boolean(p));
+    return found.length ? found : searchProducts(products, songLabel, '');
+  }, [songMode, songHandles, products, songLabel]);
+  const songLoading = songMode && songHandles === null;
+  const results = useMemo(() => {
+    if (songMode && songResults) return type ? songResults.filter((p) => p.type === type) : songResults;
+    return searchProducts(source, query, type);
+  }, [songMode, songResults, source, query, type]);
+  const endSong = () => {
+    setSongLabel('');
+    setSongHandles(null);
+  };
   const sourceLoading = collection ? collectionProducts === null : status === 'loading';
 
   return (
@@ -85,7 +123,7 @@ export function Shop() {
       <div className="screen__title-row">
         <h1 className="screen__title">Shop</h1>
         <button className="cart-button" onClick={() => setCartOpen(true)} aria-label={`Cart, ${cartCount} items`}>
-          <BagIcon />
+          <CartIcon />
           {cartCount > 0 && <span className="cart-button__badge">{cartCount}</span>}
         </button>
       </div>
@@ -96,7 +134,7 @@ export function Shop() {
               key={c.handle}
               role="listitem"
               className={`collection-card${collection?.handle === c.handle ? ' is-active' : ''}`}
-              onClick={() => setCollection(collection?.handle === c.handle ? null : c)}
+              onClick={() => { if (songMode) setQuery(''); endSong(); setCollection(collection?.handle === c.handle ? null : c); }}
               aria-pressed={collection?.handle === c.handle}
             >
               {c.image ? (
@@ -111,7 +149,7 @@ export function Shop() {
       )}
 
       <div className="collection-heading">
-        <h2>{collection ? collection.title : 'Newest'}</h2>
+        <h2>{collection ? collection.title : songMode ? 'Merch' : 'Newest'}</h2>
         {collection && <button className="link-button" onClick={() => setCollection(null)}>Newest products</button>}
       </div>
 
@@ -142,7 +180,8 @@ export function Shop() {
           <button className="cta" onClick={() => load()}>Try again</button>
         </div>
       )}
-      {!sourceLoading && status !== 'error' && !results.length && (
+      {songLoading && <p className="notice">Searching…</p>}
+      {!sourceLoading && !songLoading && status !== 'error' && !results.length && (
         <p className="notice">{query.trim() ? `Nothing matches “${query}”.` : 'Nothing here right now.'}</p>
       )}
 

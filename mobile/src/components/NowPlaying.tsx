@@ -1,4 +1,3 @@
-import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
 import { useEffect, useState } from 'react';
 import { SITE_ROOT } from '../lib/config';
@@ -10,8 +9,21 @@ import { account } from '../lib/account';
 import type { Song } from '../lib/catalog';
 import { HeartIcon, PlusIcon } from './Icons2';
 import { Artwork } from './Artwork';
+import { ZoomArea } from './ZoomArea';
+import type { Swipe } from '../lib/gestures';
 import { SaveSongButton } from './SaveButton';
-import { BagIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
+import { CartIcon, ChevronDownIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShareIcon } from './Icons';
+
+/** The song's merch search ("…/search?q=Dirty+Bird" -> "Dirty Bird"), else its title. */
+export function merchQuery(song: Pick<Song, 'shopUrl' | 'title'>): string {
+  try {
+    const q = new URL(song.shopUrl).searchParams.get('q');
+    if (q && q.trim()) return q.trim();
+  } catch {
+    /* not a URL */
+  }
+  return song.title;
+}
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -24,8 +36,10 @@ export function NowPlaying({
   open,
   onClose,
   onRequireSignIn,
-  onAddToPlaylist
+  onAddToPlaylist,
+  onOpenShop
 }: {
+  onOpenShop: (query: string) => void;
   open: boolean;
   onClose: () => void;
   onRequireSignIn: () => void;
@@ -37,6 +51,12 @@ export function NowPlaying({
   const songCounts = useCounts(song);
   const [scrub, setScrub] = useState<number | null>(null);
   useEffect(() => setScrub(null), [song?.key]);
+  const [nudge, setNudge] = useState<Swipe | null>(null);
+  useEffect(() => {
+    if (!nudge) return;
+    const t = setTimeout(() => setNudge(null), 200);
+    return () => clearTimeout(t);
+  }, [nudge]);
   if (!song) return null;
 
   const playing = state.status === 'playing' || state.status === 'loading';
@@ -77,7 +97,20 @@ export function NowPlaying({
         <span className="icon-button" />
       </header>
 
-      <Artwork src={song.artwork} alt={`${song.title} artwork`} className="now-playing__art" />
+      <ZoomArea
+        className={`now-playing__art${nudge ? ` is-nudge-${nudge}` : ''}`}
+        snapBack
+        onSwipe={(swipe) => {
+          // Up: a random song. Left: next. Right: back to the last song played.
+          if (swipe === 'down') return;
+          setNudge(swipe);
+          if (swipe === 'up') void player.shuffle();
+          else if (swipe === 'left') void player.next();
+          else void player.lastPlayed();
+        }}
+      >
+        <Artwork src={song.artwork} alt={`${song.title} artwork`} />
+      </ZoomArea>
 
       <div className="now-playing__title-row">
         <div className="now-playing__titles">
@@ -141,8 +174,8 @@ export function NowPlaying({
         </button>
         <SaveSongButton song={song} />
         {song.shopUrl && (
-          <button className="pill" onClick={() => Browser.open({ url: song.shopUrl })}>
-            <BagIcon /> Merch
+          <button className="pill" onClick={() => onOpenShop(merchQuery(song))}>
+            <CartIcon /> Merch
           </button>
         )}
       </div>
