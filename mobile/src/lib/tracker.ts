@@ -1,4 +1,5 @@
-import { API_ROOT, QUALIFY_SECONDS } from './config';
+import { outbox } from './outbox';
+import { QUALIFY_SECONDS } from './config';
 
 export interface TrackEvent {
   song_key: string;
@@ -87,11 +88,7 @@ function makeSessionId(key: string, t: number): string {
   return `app-${key}-${t.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Post a play; with no signal it waits in the outbox and is sent later. */
 export async function postTrackEvent(event: TrackEvent): Promise<void> {
-  const response = await fetch(`${API_ROOT}/radio/track`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(event)
-  });
-  if (!response.ok) throw new Error(`track ${response.status}`);
+  await outbox.post(event as unknown as Record<string, unknown>);
 }

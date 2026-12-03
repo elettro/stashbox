@@ -1,3 +1,4 @@
+import { offline, type OfflineState } from './lib/offline';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { counts, type Counts } from './lib/counts';
 import type { Song } from './lib/catalog';
@@ -24,4 +25,8 @@ export function useCounts(song: Song | undefined): Counts {
 
 export function useCart(): CartLine[] {
   return useSyncExternalStore(cart.subscribe, cart.snapshot);
+}
+
+export function useOffline(): OfflineState {
+  return useSyncExternalStore(offline.subscribe, offline.getSnapshot);
 }

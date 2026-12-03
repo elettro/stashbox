@@ -1,0 +1,177 @@
+name: iOS TestFlight
+
+# Builds the Stashbox Radio iPhone app (com.stashbox.radio), signs it with
+# Xcode's automatic (cloud) signing, and uploads it to App Store Connect, where
+# it shows up in TestFlight after Apple's processing (usually 5-30 minutes).
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   ASC_KEY_ID      App Store Connect API key ID (Users and Access > Integrations > Keys)
+#   ASC_ISSUER_ID   The Issuer ID shown above that list of keys
+#   ASC_KEY_P8      The whole .p8 file, including the BEGIN/END lines
+#   APPLE_TEAM_ID   The 10-character Team ID (developer.apple.com > Account > Membership)
+# The key needs the Admin role so Xcode can create the distribution certificate
+# and the App Store provisioning profile for you. Until all four are set, the
+# run stops early with a note instead of failing.
+#
+# Run it from the Actions tab ("Run workflow"). Build numbers come from the run
+# number, so every upload is unique.
+on:
+  workflow_dispatch:
+    inputs:
+      multicam:
+        description: 'Turn on Multi-Cam ("Film the show") in this build'
+        type: boolean
+        default: true
+      notes:
+        description: 'What to test (shown in the run summary)'
+        type: string
+        default: ''
+
+concurrency:
+  group: mobile-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    name: Build and upload to TestFlight
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check the App Store Connect secrets
+        id: secrets
+        working-directory: .
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::TestFlight upload skipped. Add these repository secrets first:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Use the newest installed Xcode
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build the web app
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx cap sync ios
+
+      - name: Write the API key
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive (signed for the App Store)
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: mobile/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/StashboxRadio.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            archive > "$RUNNER_TEMP/archive.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/archive.log" | head -40; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          grep -E 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
+
+      - name: Upload to App Store Connect
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: mobile/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/StashboxRadio.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Summary
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          NOTES: ${{ inputs.notes }}
+          MULTICAM: ${{ inputs.multicam }}
+        run: |
+          VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
+          {
+            echo "### Uploaded Stashbox Radio ${VERSION} (${{ github.run_number }}) to App Store Connect"
+            echo "It appears in TestFlight after Apple finishes processing (usually 5-30 minutes)."
+            echo "- Multi-Cam: ${MULTICAM}"
+            [ -n "$NOTES" ] && echo "- What to test: ${NOTES}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the API key
+        if: always()
+        working-directory: .
+        run: rm -rf "$RUNNER_TEMP/asc"

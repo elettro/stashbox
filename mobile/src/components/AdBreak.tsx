@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Browser } from '@capacitor/browser';
 import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
+import { adId, offline } from '../lib/offline';
 import { PauseIcon, PlayIcon } from './Icons';
 
 function formatTime(seconds: number): string {
@@ -47,7 +48,7 @@ export function AdBreak() {
             key={`${ad.id}-${number}`}
             ref={video}
             className="ad-break__video"
-            src={ad.mediaUrl}
+            src={offline.webUrl(adId(ad.id)) ?? ad.mediaUrl}
             poster={ad.posterUrl || undefined}
             muted
             playsInline

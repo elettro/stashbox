@@ -1,4 +1,6 @@
+import { Preferences } from '@capacitor/preferences';
 import { API_ROOT } from './config';
+import { outbox } from './outbox';
 
 /**
  * Ad breaks, run by the Stashbox Radio ads admin exactly like the website
@@ -42,6 +44,21 @@ export const ADS_OFF: AdSettings = Object.freeze({ enabled: false, breakMethod: 
 const WEIGHTS: Record<string, number> = { low: 1, medium: 3, high: 6 };
 const FALLBACK_DURATION = 15;
 const REFRESH_MIN_MS = 60_000;
+const CACHE_KEY = 'ads.cache.v1';
+/** Offline, the last admin settings are used for up to a week. */
+const CACHE_MAX_AGE_MS = 7 * 24 * 3600_000;
+
+export interface AdCache {
+  get(): Promise<string | null>;
+  set(value: string): Promise<void>;
+}
+
+const preferencesCache: AdCache = {
+  get: async () => (await Preferences.get({ key: CACHE_KEY })).value,
+  set: async (value) => {
+    await Preferences.set({ key: CACHE_KEY, value });
+  }
+};
 
 const clean = (v: unknown) => String(v ?? '').trim().replace(/^"|"$/g, '');
 const bool = (v: unknown) => v === true || v === 1 || ['true', '1', 'yes', 'on'].includes(clean(v).toLowerCase());
@@ -175,11 +192,16 @@ export class AdBreaks {
   private lastRefresh = 0;
   private loading: Promise<void> | null = null;
   private session = sessionId();
+  /** True while running from the saved copy of the admin (no signal). */
+  offlineOnly = false;
+  /** Whether an ad's media is saved on the phone (offline breaks use only those). */
+  isSaved: (adId: string) => boolean = () => false;
 
   constructor(
     private fetchJson: (url: string) => Promise<unknown> = defaultFetchJson,
-    private post: (body: Json) => Promise<void> = defaultPost,
-    private source = 'mobile_app'
+    private post: (body: Json) => Promise<void> = (body) => outbox.post(body),
+    private source = 'mobile_app',
+    private cache: AdCache = preferencesCache
   ) {}
 
   /** Re-read the admin (at most once a minute unless forced). */
@@ -188,12 +210,17 @@ export class AdBreaks {
     if (!force && this.lastRefresh && Date.now() - this.lastRefresh < REFRESH_MIN_MS) return Promise.resolve();
     this.loading = Promise.all([this.fetchJson(`${API_ROOT}/radio/ad-settings`), this.fetchJson(`${API_ROOT}/radio/ads`)])
       .then(([settings, ads]) => {
-        const wasOn = this.settings.enabled;
-        this.settings = normalizeSettings(settings);
-        this.ads = normalizeAds(ads);
-        if (!this.settings.enabled || !wasOn) this.completedSongs = 0;
+        this.apply(settings, ads, false);
+        void this.cache.set(JSON.stringify({ at: Date.now(), settings, ads })).catch(() => undefined);
       })
-      .catch(() => {
+      .catch(async () => {
+        // No signal: use the last admin settings, with only the ads saved on the phone.
+        try {
+          const saved = JSON.parse((await this.cache.get()) || 'null');
+          if (saved && Date.now() - Number(saved.at) < CACHE_MAX_AGE_MS) return this.apply(saved.settings, saved.ads, true);
+        } catch {
+          /* fall through */
+        }
         this.settings = { ...ADS_OFF };
         this.ads = [];
         this.completedSongs = 0;
@@ -205,9 +232,22 @@ export class AdBreaks {
     return this.loading;
   }
 
+  private apply(settings: unknown, ads: unknown, offlineOnly: boolean): void {
+    const wasOn = this.settings.enabled;
+    this.settings = normalizeSettings(settings);
+    this.ads = normalizeAds(ads);
+    this.offlineOnly = offlineOnly;
+    if (!this.settings.enabled || !wasOn) this.completedSongs = 0;
+  }
+
   eligible(now = new Date()): Ad[] {
     if (!this.settings.enabled) return [];
-    return this.ads.filter((a) => dateEligible(a, now) && (this.plays[a.id] ?? 0) < a.maxPlaysPerSession);
+    return this.ads.filter((a) => dateEligible(a, now) && (this.plays[a.id] ?? 0) < a.maxPlaysPerSession && (!this.offlineOnly || this.isSaved(a.id)));
+  }
+
+  /** The ads worth saving with offline songs: the most frequent ones first. */
+  forOffline(limit = 5): Ad[] {
+    return this.eligible().slice().sort((a, b) => b.weight - a.weight).slice(0, limit);
   }
 
   /** The break owed when the song now starting finishes on its own, or []. */
@@ -241,13 +281,4 @@ async function defaultFetchJson(url: string): Promise<unknown> {
   } finally {
     clearTimeout(timer);
   }
-}
-
-async function defaultPost(body: Json): Promise<void> {
-  await fetch(`${API_ROOT}/radio/track`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    keepalive: true
-  });
 }
