@@ -74,13 +74,16 @@ describe('shop collections and order', () => {
   it('orders collections with Stashbox first and hides empty and catch-all ones', () => {
     const list = normalizeCollections([
       { handle: 'bugs', title: 'Bugs', products_count: 14 },
+      { handle: 'psychedelic', title: 'Psychedelic Vibrant Bespoke Original Artwork', products_count: 38 },
+      { handle: 'guitars', title: 'Guitars', products_count: 22 },
+      { handle: 'trains', title: 'Trains', products_count: 23, image: { src: 't.jpg' } },
       { handle: 'waves', title: 'Waves - Surfing, Ocean, Vibrant Creative Ocean Waves Designs', products_count: 115, image: { src: 'w.jpg' } },
       { handle: 'stashbox', title: 'Stashbox Music Merch', products_count: 48, image: { src: 's.jpg' } },
       { handle: 'prints', title: 'Prints', products_count: 0 },
       { handle: 'latest-added-products', title: 'Latest Added Products', products_count: 561 }
     ]);
-    expect(list.map((c) => c.handle)).toEqual(['stashbox', 'waves', 'bugs']);
-    expect(list[1].title).toBe('Waves');
+    expect(list.map((c) => c.handle)).toEqual(['stashbox', 'guitars', 'waves', 'psychedelic', 'bugs', 'trains']);
+    expect(list[2].title).toBe('Waves');
     expect(shortTitle('Characters - Models')).toBe('Characters - Models');
   });
 

@@ -129,7 +129,7 @@ export interface ShopCollection {
 /** Collections hidden from the row: catch-alls that just repeat the whole store. */
 const HIDDEN_COLLECTIONS = new Set(['latest-added-products', 'all', 'frontpage']);
 /** Shown first, in this order, when present. */
-const PINNED_COLLECTIONS = ['stashbox', 'reggaeland', 'music'];
+const PINNED_COLLECTIONS = ['stashbox', 'guitars', 'waves', 'psychedelic'];
 
 /** Short display name: "Waves - Surfing, Ocean…" -> "Waves". */
 export function shortTitle(title: string): string {
@@ -151,8 +151,8 @@ export function normalizeCollections(rows: Json[]): ShopCollection[] {
     const i = PINNED_COLLECTIONS.indexOf(c.handle);
     return i === -1 ? PINNED_COLLECTIONS.length : i;
   };
-  // Pinned first, then the rest with pictures, then the rest; A–Z within each.
-  return list.sort((a, b) => rank(a) - rank(b) || Number(!a.image) - Number(!b.image) || a.title.localeCompare(b.title));
+  // Dean's order first (Stashbox, Guitars, Waves, Psychedelic), then A–Z.
+  return list.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 }
 
 let collectionsJob: Promise<ShopCollection[]> | null = null;
