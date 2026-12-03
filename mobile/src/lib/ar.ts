@@ -1,5 +1,6 @@
 /**
- * AR scanner. The Stashbox Radio scanner on ar.stashbox.com: every Radio song
+ * AR scanner. The Stashbox Radio scanner on ar.stashbox.com (a shared AR
+ * address, so the path is /<brand>/<qr>): every Radio song
  * cover (synced from the Radio song list by Elettro AR every 6 hours), plus
  * every other brand in its domains.json "_scan" list, so all published AR
  * covers still work. New songs and new artwork need no app update.
@@ -8,7 +9,7 @@
  * and its "My scanned playlist" open stashboxradio://song/<key>, which this
  * app plays in its own player (see songKeyFromLink and App.tsx).
  */
-export const AR_SCANNER_URL = 'https://ar.stashbox.com/radio?app=stashbox';
+export const AR_SCANNER_URL = 'https://ar.stashbox.com/stashbox/radio?app=stashbox';
 
 export const APP_SONG_LINK = 'stashboxradio://song/';
 
