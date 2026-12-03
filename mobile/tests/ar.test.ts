@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AR_SCANNER_URL, songKeyFromLink } from '../src/lib/ar';
+import { AR_SCANNER_URL, shopKeyFromLink, songKeyFromLink, songTimeFromLink } from '../src/lib/ar';
 
 describe('AR song links', () => {
   it('reads the song key from the app link the scanner opens', () => {
@@ -22,5 +22,24 @@ describe('AR song links', () => {
 
   it('opens the scanner in app mode', () => {
     expect(new URL(AR_SCANNER_URL).searchParams.get('app')).toBe('stashbox');
+  });
+});
+
+describe('AR song time', () => {
+  it('reads where the scanner was in the song', () => {
+    expect(songTimeFromLink('stashboxradio://song/a?t=42.5')).toBe(42.5);
+    expect(songKeyFromLink('stashboxradio://song/a?t=42.5')).toBe('a');
+    expect(songTimeFromLink('stashboxradio://song/a')).toBe(0);
+    expect(songTimeFromLink('stashboxradio://song/a?t=-3')).toBe(0);
+    expect(songTimeFromLink('stashboxradio://song/a?t=abc')).toBe(0);
+  });
+});
+
+describe('AR shop links', () => {
+  it('reads the song whose merch Buy asks for', () => {
+    expect(shopKeyFromLink('stashboxradio://shop/palm-trees')).toBe('palm-trees');
+    expect(shopKeyFromLink('stashboxradio://shop/a%20b?utm_source=ar')).toBe('a b');
+    expect(shopKeyFromLink('stashboxradio://song/palm-trees')).toBe('');
+    expect(songKeyFromLink('stashboxradio://shop/palm-trees')).toBe('');
   });
 });

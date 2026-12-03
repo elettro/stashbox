@@ -4,8 +4,7 @@ import { Share } from '@capacitor/share';
 import { bundledShows, cachedShows, fetchShows, formatShowDate, type Show } from '../lib/shows';
 import { Sheet } from '../components/Sheet';
 import { ShareIcon } from '../components/Icons';
-import { CloseIcon } from '../components/Icons2';
-import { ZoomArea } from '../components/ZoomArea';
+import { ImageViewer } from '../components/ImageViewer';
 import { FilmSection } from './MultiCam';
 
 function Flyer({ show, className }: { show: Show; className: string }) {
@@ -67,24 +66,7 @@ export function Shows({ onSignIn }: { onSignIn: () => void }) {
         })}
       </div>
       <ShowSheet show={open} onClose={() => setOpen(null)} />
-      {zoomed?.flyer && <FlyerViewer src={zoomed.flyer} title={zoomed.title} onClose={() => setZoomed(null)} />}
-    </div>
-  );
-}
-
-/** Full-screen flyer: pinch to zoom, drag to look around, double-tap to zoom in or out. */
-function FlyerViewer({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
-  return (
-    <div className="flyer-viewer" role="dialog" aria-label={`${title} flyer`}>
-      <div className="flyer-viewer__bar">
-        <span className="flyer-viewer__hint">Pinch to zoom</span>
-        <button className="icon-button" onClick={onClose} aria-label="Close flyer">
-          <CloseIcon />
-        </button>
-      </div>
-      <ZoomArea className="flyer-viewer__zoom" doubleTap>
-        <img src={src} alt={`${title} flyer`} draggable={false} />
-      </ZoomArea>
+      {zoomed?.flyer && <ImageViewer images={[zoomed.flyer]} title={`${zoomed.title} flyer`} onClose={() => setZoomed(null)} />}
     </div>
   );
 }
@@ -98,7 +80,7 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
   const firstTickets = show.dates.find((d) => d.ticketUrl);
   return (
     <>
-    {viewing && show.flyer && <FlyerViewer src={show.flyer} title={show.title} onClose={() => setViewing(false)} />}
+    {viewing && show.flyer && <ImageViewer images={[show.flyer]} title={`${show.title} flyer`} onClose={() => setViewing(false)} />}
     <Sheet
       open
       title={show.title}

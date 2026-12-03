@@ -12,6 +12,17 @@
 export const AR_SCANNER_URL = 'https://ar.stashbox.com/stashbox/radio?app=stashbox';
 
 export const APP_SONG_LINK = 'stashboxradio://song/';
+export const APP_SHOP_LINK = 'stashboxradio://shop/';
+
+/**
+ * Where in the song the scanner was when Listen was tapped (stashboxradio://song/<key>?t=<seconds>), so the
+ * app carries on from the same moment. 0 when the link has no usable time.
+ */
+export function songTimeFromLink(link: string): number {
+  const m = /[?&]t=([0-9]+(?:\.[0-9]+)?)/.exec(String(link || ''));
+  const t = m ? Number(m[1]) : 0;
+  return Number.isFinite(t) && t > 0 && t < 6 * 3600 ? t : 0;
+}
 
 /**
  * The song key a link asks the app to play, or '' when it is not a song link.
@@ -32,6 +43,21 @@ export function songKeyFromLink(link: string): string {
     const url = new URL(text);
     if (!/(^|\.)stashbox\.com$/i.test(url.hostname) || !url.pathname.startsWith('/radio')) return '';
     return url.searchParams.get('song') || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The song whose merch a link asks the app's Shop to show (the scanner's Buy button opens
+ * stashboxradio://shop/<key>), or '' when it is not a shop link.
+ */
+export function shopKeyFromLink(link: string): string {
+  const text = String(link || '').trim();
+  if (!text.toLowerCase().startsWith(APP_SHOP_LINK)) return '';
+  const rest = text.slice(APP_SHOP_LINK.length).split(/[?#]/)[0].replace(/\/+$/, '');
+  try {
+    return decodeURIComponent(rest);
   } catch {
     return '';
   }

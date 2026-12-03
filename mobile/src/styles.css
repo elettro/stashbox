@@ -264,7 +264,8 @@ h1, h2, p { margin: 0; }
 .shop__site { display: block; margin: 20px auto 8px; }
 .product-gallery { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; margin-inline: -20px; padding-inline: 20px; scroll-padding-inline: 20px; scrollbar-width: none; }
 .product-gallery::-webkit-scrollbar { display: none; }
-.product-gallery__img { flex: none; width: 82%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; scroll-snap-align: start; background: var(--surface-2); }
+.product-gallery__open { flex: none; width: 82%; scroll-snap-align: start; }
+.product-gallery__img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: var(--surface-2); }
 .product-title { font-size: 20px; font-weight: 700; margin-top: 16px; line-height: 1.3; }
 .product-price { font-size: 18px; font-weight: 700; color: var(--accent); margin-top: 6px; }
 .option-group { border: 0; padding: 0; margin: 16px 0 0; }
