@@ -83,21 +83,6 @@ export function NowPlaying({
           <h2>{song.title}</h2>
           <p>{song.artist}</p>
         </div>
-        <div className="social">
-          <button
-            className={`social__button like-button${liked ? ' is-liked' : ''}`}
-            onClick={like}
-            aria-label={`${liked ? 'Unlike' : 'Like'}, ${songCounts.likes} likes`}
-            aria-pressed={liked}
-          >
-            <HeartIcon filled={liked} />
-            <span className="social__count">{formatCount(songCounts.likes)}</span>
-          </button>
-          <button className="social__button" onClick={share} aria-label={`Share, ${songCounts.shares} shares`}>
-            <ShareIcon />
-            <span className="social__count">{formatCount(songCounts.shares)}</span>
-          </button>
-        </div>
       </div>
 
       <div className="scrubber">
@@ -117,6 +102,22 @@ export function NowPlaying({
           <span>{formatTime(position)}</span>
           <span>{formatTime(state.duration)}</span>
         </div>
+      </div>
+
+      <div className="social">
+        <button
+          className={`social__button like-button${liked ? ' is-liked' : ''}`}
+          onClick={like}
+          aria-label={`${liked ? 'Unlike' : 'Like'}, ${songCounts.likes} likes`}
+          aria-pressed={liked}
+        >
+          <HeartIcon filled={liked} />
+          <span className="social__count">{formatCount(songCounts.likes)}</span>
+        </button>
+        <button className="social__button" onClick={share} aria-label={`Share, ${songCounts.shares} shares`}>
+          <ShareIcon />
+          <span className="social__count">{formatCount(songCounts.shares)}</span>
+        </button>
       </div>
 
       <div className="transport">
