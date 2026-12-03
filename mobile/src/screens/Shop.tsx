@@ -39,7 +39,7 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
     let live = true;
     setCollection(null);
     setType('');
-    setQuery('');
+    setQuery(songQuery);
     setSongLabel(songQuery);
     setSongHandles(null);
     window.scrollTo({ top: 0 });
@@ -98,7 +98,8 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
   }, [query, type, collection]);
   const source = collection ? collectionProducts ?? [] : products;
   const types = useMemo(() => categories(source), [source]);
-  const songMode = Boolean(songLabel) && !query.trim() && !collection;
+  // The song title sits in the search bar; until it's edited, results come from the store's own search.
+  const songMode = Boolean(songLabel) && query === songLabel && !collection;
   const songResults = useMemo(() => {
     if (!songMode) return null;
     const byHandle = new Map(products.map((p) => [p.handle, p]));
@@ -107,9 +108,8 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
     return found.length ? found : searchProducts(products, songLabel, '');
   }, [songMode, songHandles, products, songLabel]);
   const songLoading = songMode && songHandles === null;
-  const noSongMerch = songMode && !songLoading && songResults !== null && !songResults.length && products.length > 0;
   const results = useMemo(() => {
-    if (songMode && songResults && songResults.length) return type ? songResults.filter((p) => p.type === type) : songResults;
+    if (songMode && songResults) return type ? songResults.filter((p) => p.type === type) : songResults;
     return searchProducts(source, query, type);
   }, [songMode, songResults, source, query, type]);
   const endSong = () => {
@@ -134,7 +134,7 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
               key={c.handle}
               role="listitem"
               className={`collection-card${collection?.handle === c.handle ? ' is-active' : ''}`}
-              onClick={() => { endSong(); setCollection(collection?.handle === c.handle ? null : c); }}
+              onClick={() => { if (songMode) setQuery(''); endSong(); setCollection(collection?.handle === c.handle ? null : c); }}
               aria-pressed={collection?.handle === c.handle}
             >
               {c.image ? (
@@ -158,7 +158,7 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
         type="search"
         placeholder={collection ? `Search ${collection.title}` : 'Tees, shoes, mugs…'}
         value={query}
-        onChange={(e) => { endSong(); setQuery(e.target.value); }}
+        onChange={(e) => setQuery(e.target.value)}
         autoCorrect="off"
         autoCapitalize="none"
       />
@@ -180,15 +180,8 @@ export function Shop({ songQuery = '', songRequest = 0 }: { songQuery?: string; 
           <button className="cta" onClick={() => load()}>Try again</button>
         </div>
       )}
-      {songMode && (
-        <div className="shop__song">
-          <span>
-            {songLoading ? `Finding “${songLabel}” merch…` : noSongMerch ? `No “${songLabel}” merch yet. Here's everything in the shop.` : `Merch for “${songLabel}”`}
-          </span>
-          <button className="link-button" onClick={endSong}>Show all</button>
-        </div>
-      )}
-      {!sourceLoading && status !== 'error' && !results.length && (
+      {songLoading && <p className="notice">Searching…</p>}
+      {!sourceLoading && !songLoading && status !== 'error' && !results.length && (
         <p className="notice">{query.trim() ? `Nothing matches “${query}”.` : 'Nothing here right now.'}</p>
       )}
 
