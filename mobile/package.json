@@ -7,12 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:preview": "tsc --noEmit && STASHBOX_PREVIEW=1 vite build --outDir ../app-preview --emptyOutDir",
     "test": "vitest run",
     "sync": "npm run build && cap sync",
     "ios": "cap open ios",
     "android": "cap open android"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
     "@capacitor/android": "^8.0.0",
     "@capacitor/app": "^8.0.0",
     "@capacitor/browser": "^8.0.0",

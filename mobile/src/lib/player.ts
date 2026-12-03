@@ -8,7 +8,8 @@ import {
   type OnStatusTrackChangedData
 } from '@dwbn/capacitor-plugin-playlist';
 import type { Song } from './catalog';
-import { PlayTracker, postTrackEvent } from './tracker';
+import { PlayTracker, postTrackEvent, type TrackEvent } from './tracker';
+import { account } from './account';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -44,7 +45,10 @@ class Player {
   private state: PlayerState = { queue: [], index: -1, status: 'idle', position: 0, duration: 0, error: '' };
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
-  private tracker = new PlayTracker(postTrackEvent, Capacitor.getPlatform());
+  private tracker = new PlayTracker(async (event: TrackEvent) => {
+    void account.recordPlay({ key: event.song_key, title: event.display_title || '', artist: event.artist || '' }, event.seconds_played);
+    await postTrackEvent(event);
+  }, Capacitor.getPlatform());
 
   get snapshot(): PlayerState {
     return this.state;

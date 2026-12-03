@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { fetchCatalog, type Song } from './lib/catalog';
 import { loadCachedCatalog, saveCachedCatalog } from './lib/storage';
 import { Home } from './screens/Home';
@@ -7,6 +8,9 @@ import { Library } from './screens/Library';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlaying } from './components/NowPlaying';
 import { LibraryIcon, RadioIcon, SearchIcon } from './components/Icons';
+import { AuthSheet } from './components/AuthSheet';
+import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
+import { account } from './lib/account';
 
 type Tab = 'radio' | 'search' | 'library';
 
@@ -16,6 +20,8 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('radio');
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [addSong, setAddSong] = useState<Song | null>(null);
 
   const load = async (signal?: AbortSignal) => {
     setLoading(true);
@@ -37,12 +43,18 @@ export function App() {
       if (cached) setSongs((current) => (current.length ? current : cached));
     });
     void load(controller.signal);
+    void account.start();
     return () => controller.abort();
   }, []);
 
   return (
     <div className="app">
       <main className="app__content">
+        {!Capacitor.isNativePlatform() && (
+          <p className="preview-note">
+            Browser preview. In the iPhone and Android apps, music keeps playing with the screen locked.
+          </p>
+        )}
         {error && !songs.length ? (
           <div className="empty-state">
             <h2>Offline</h2>
@@ -56,7 +68,7 @@ export function App() {
         ) : tab === 'search' ? (
           <Search songs={songs} />
         ) : (
-          <Library />
+          <Library songs={songs} onSignIn={() => setAuthOpen(true)} />
         )}
       </main>
 
@@ -80,7 +92,14 @@ export function App() {
         ))}
       </nav>
 
-      <NowPlaying open={nowPlayingOpen} onClose={() => setNowPlayingOpen(false)} />
+      <NowPlaying
+        open={nowPlayingOpen}
+        onClose={() => setNowPlayingOpen(false)}
+        onRequireSignIn={() => setAuthOpen(true)}
+        onAddToPlaylist={setAddSong}
+      />
+      <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} />
+      <AddToPlaylistSheet song={addSong} onClose={() => setAddSong(null)} />
     </div>
   );
 }
