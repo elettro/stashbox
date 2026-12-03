@@ -7,7 +7,8 @@ import { bundledShows, normalizeShows } from '../src/lib/shows';
 describe('shows', () => {
   it('ships the three shows in order', () => {
     expect(bundledShows().map((s) => s.title)).toEqual(['Stashbox Does Dylan', 'Stashbox Does Sublime & Reggae', 'Stashbox Show']);
-    expect(bundledShows()[0].flyer).toBe('https://stashbox.com/images/dylan/dylan-promo-768x1376-1.png');
+    expect(bundledShows()[0].flyer).toBe('https://stashbox.com/images/shows/stashbox-does-dylan-2026.jpg');
+    expect(bundledShows()[2]).toMatchObject({ bookingEmail: 'booking@stashbox.com', bookingPhone: '310.408.6687' });
   });
 
   it('hides past dates, sorts upcoming and defaults the booking link', () => {

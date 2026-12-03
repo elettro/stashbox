@@ -82,7 +82,14 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
         </div>
       }
     >
-      <Flyer show={show} className="show-flyer" />
+      {show.flyer ? (
+        <button className="show-flyer-button" onClick={() => Browser.open({ url: show.flyer })} aria-label="Open the full flyer">
+          <Flyer show={show} className="show-flyer" />
+          <span className="show-flyer-button__hint">Tap to zoom</span>
+        </button>
+      ) : (
+        <Flyer show={show} className="show-flyer" />
+      )}
       {show.description && <p className="show-description">{show.description}</p>}
       {show.dates.length > 0 && (
         <ul className="show-dates">
@@ -98,6 +105,13 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
             </li>
           ))}
         </ul>
+      )}
+      {(show.bookingEmail || show.bookingPhone) && (
+        <p className="show-contact">
+          <span className="muted">Booking</span>
+          {show.bookingEmail && <a href={`mailto:${show.bookingEmail}`}>{show.bookingEmail}</a>}
+          {show.bookingPhone && <a href={`tel:${show.bookingPhone.replace(/[^0-9+]/g, '')}`}>{show.bookingPhone}</a>}
+        </p>
       )}
       {show.moreUrl && (
         <button className="link-button show-more" onClick={() => Browser.open({ url: show.moreUrl })}>More about this show</button>

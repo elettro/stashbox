@@ -328,7 +328,7 @@ h1, h2, p { margin: 0; }
 /* ── Shows ──────────────────────────────────────────────────────── */
 .show-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 .show-card { display: flex; flex-direction: column; gap: 8px; text-align: left; min-width: 0; }
-.show-card__flyer { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 14px; background: var(--surface-2); box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
+.show-card__flyer { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: top; border-radius: 14px; background: var(--surface-2); box-shadow: 0 12px 28px rgba(0,0,0,0.45); }
 .show-card__text { display: grid; gap: 2px; }
 .show-card__title { font-weight: 700; font-size: 15px; line-height: 1.25; }
 .show-card__meta { font-size: 13px; color: var(--accent); }
@@ -351,3 +351,7 @@ h1, h2, p { margin: 0; }
 .show-actions .cta:first-child { flex: 1; }
 .sheet__footer .show-actions__share { width: 56px; flex: none; padding: 0; }
 .tab span { white-space: nowrap; }
+.show-flyer-button { position: relative; display: block; width: 100%; padding: 0; }
+.show-flyer-button__hint { position: absolute; right: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.65); font-size: 12px; font-weight: 600; }
+.show-contact { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: 15px; }
+.show-contact a { color: var(--accent); font-weight: 600; text-decoration: none; }

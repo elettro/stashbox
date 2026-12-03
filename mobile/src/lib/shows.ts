@@ -24,6 +24,8 @@ export interface Show {
   moreUrl: string;
   bookUrl: string;
   dates: ShowDate[];
+  bookingEmail: string;
+  bookingPhone: string;
 }
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -42,8 +44,12 @@ function absolute(url: string): string {
 export function normalizeShows(body: unknown, now = Date.now()): Show[] {
   const rows: Json[] = Array.isArray((body as Json)?.shows) ? (body as Json).shows : [];
   const dayMs = 24 * 60 * 60 * 1000;
+  const email = clean((body as Json)?.booking_email);
+  const phone = clean((body as Json)?.booking_phone);
   return rows
     .map((row) => ({
+      bookingEmail: clean(row.booking_email) || email,
+      bookingPhone: clean(row.booking_phone) || phone,
       id: clean(row.id) || clean(row.title),
       title: clean(row.title),
       subtitle: clean(row.subtitle),
