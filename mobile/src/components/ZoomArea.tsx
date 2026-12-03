@@ -10,17 +10,21 @@ interface Props {
   onSwipe?: (swipe: Swipe) => void;
   /** Double-tap zooms in and out (the flyer viewer). */
   doubleTap?: boolean;
+  /** A single tap while not zoomed (after the double-tap wait), with its point from the centre and the area's size. */
+  onTap?: (p: { x: number; y: number }, size: { width: number; height: number }) => void;
 }
 
 const point = (t: Touch, box: DOMRect) => ({ x: t.clientX - box.left - box.width / 2, y: t.clientY - box.top - box.height / 2 });
 const distance = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
 /** Two-finger pinch zoom and pan for whatever it wraps (usually one image). */
-export function ZoomArea({ children, className = '', snapBack = false, onSwipe, doubleTap = false }: Props) {
+export function ZoomArea({ children, className = '', snapBack = false, onSwipe, doubleTap = false, onTap }: Props) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const onSwipeRef = useRef(onSwipe);
   onSwipeRef.current = onSwipe;
+  const onTapRef = useRef(onTap);
+  onTapRef.current = onTap;
 
   useEffect(() => {
     const el = outer.current;
@@ -31,6 +35,7 @@ export function ZoomArea({ children, className = '', snapBack = false, onSwipe, 
     let pinched = false;
     let start = { view: IDENTITY, mid: { x: 0, y: 0 }, distance: 1, x: 0, y: 0, time: 0 };
     let lastTap = 0;
+    let tapTimer = 0;
 
     const apply = (v: View, animate: boolean) => {
       view = v;
@@ -96,13 +101,21 @@ export function ZoomArea({ children, className = '', snapBack = false, onSwipe, 
         const dy = t.clientY - start.y;
         const swipe = classifySwipe(dx, dy, Date.now() - start.time);
         if (swipe && onSwipeRef.current) onSwipeRef.current(swipe);
-        else if (doubleTap && Math.hypot(dx, dy) < 10) {
-          const now = Date.now();
-          if (now - lastTap < 300) {
-            const p = point(t, box);
-            apply(view.scale > 1.01 ? IDENTITY : clampView({ scale: 2.5, x: -p.x * 1.5, y: -p.y * 1.5 }, box.width, box.height), true);
-            lastTap = 0;
-          } else lastTap = now;
+        else if (Math.hypot(dx, dy) < 10) {
+          const p = point(t, box);
+          const single = () => { if (onTapRef.current && view.scale <= 1.01) onTapRef.current(p, { width: box.width, height: box.height }); };
+          if (!doubleTap) single();
+          else {
+            const now = Date.now();
+            window.clearTimeout(tapTimer);
+            if (now - lastTap < 300) {
+              apply(view.scale > 1.01 ? IDENTITY : clampView({ scale: 2.5, x: -p.x * 1.5, y: -p.y * 1.5 }, box.width, box.height), true);
+              lastTap = 0;
+            } else {
+              lastTap = now;
+              tapTimer = window.setTimeout(single, 300);
+            }
+          }
         }
       } else if (gesture === 'pan' && doubleTap && t) {
         const now = Date.now();
@@ -124,6 +137,7 @@ export function ZoomArea({ children, className = '', snapBack = false, onSwipe, 
     const stopGesture = (e: Event) => e.preventDefault();
     el.addEventListener('gesturestart', stopGesture);
     return () => {
+      window.clearTimeout(tapTimer);
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
