@@ -49,6 +49,9 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
     private var rotateTimer: Timer?
     private var focusTimer: Timer?
     private var anchorNodes: [String: SCNNode] = [:]
+    /// Covers whose 8th Wall image is stored turned a quarter (target properties.isRotated): ARKit lines the anchor up
+    /// with the stored picture, so their content is turned back a quarter clockwise to sit upright on the printed cover.
+    private var rotatedNames: Set<String> = []
     private var overlays: [String: CoverOverlay] = [:]
     private var tracked: Set<String> = []
     private var focused = ""
@@ -65,7 +68,7 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
         call.resolve(["supported": ARImageTrackingConfiguration.isSupported])
     }
 
-    /// targets: [{ name, image }], groupSize?: number (default 100), maxTracked?: number (default 4),
+    /// targets: [{ name, image, rotated? }], groupSize?: number (default 100), maxTracked?: number (default 4),
     /// always?: [name] (covers watched in every group, e.g. the demo covers on elettro.com/ar; the rest take turns)
     @objc func start(_ call: CAPPluginCall) {
         guard ARImageTrackingConfiguration.isSupported else {
@@ -79,6 +82,7 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
         }
         let groupSize = max(1, min(100, call.getInt("groupSize") ?? 100))
         let always = Set(call.getArray("always", String.self) ?? [])
+        rotatedNames = Set(raw.compactMap { t in (t["rotated"] as? Bool) == true ? t["name"] as? String : nil })
         maxTracked = max(1, min(8, call.getInt("maxTracked") ?? 4))
 
         cameraAllowed { [weak self] ok in
@@ -377,7 +381,15 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
             cover.eulerAngles.x = -.pi / 2
             cover.scale = SCNVector3(Float(height), Float(height), Float(height))
             node.addChildNode(cover)
-            self.anchorNodes[name] = cover
+            var content = cover
+            if self.rotatedNames.contains(name) {
+                // seen from the camera, +z points at the viewer, so a negative turn is clockwise
+                let turn = SCNNode()
+                turn.eulerAngles.z = -.pi / 2
+                cover.addChildNode(turn)
+                content = turn
+            }
+            self.anchorNodes[name] = content
             self.overlays[name]?.attach(to: cover)
             self.setTracked(name, image.isTracked)
         }

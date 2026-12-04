@@ -412,7 +412,7 @@ export function alwaysWatched(triggers: ArTrigger[]): string[] {
 
 export interface StashboxARPlugin {
   isSupported(): Promise<{ supported: boolean }>;
-  start(options: { targets: { name: string; image: string }[]; groupSize?: number; maxTracked?: number; always?: string[] }): Promise<{ count: number; skipped: number; groups: number }>;
+  start(options: { targets: { name: string; image: string; rotated?: boolean }[]; groupSize?: number; maxTracked?: number; always?: string[] }): Promise<{ count: number; skipped: number; groups: number }>;
   stop(): Promise<void>;
   showOnCover(options: {
     name: string;
@@ -447,4 +447,13 @@ export function savings({ use, kwp, selfUse, yieldPerKwp, pricePerKwh, price }: 
   const made = kwp * yieldPerKwp * selfUse;
   const perYear = Math.min(made, use) * pricePerKwh;
   return { perYear, years: perYear > 0 ? price / perYear : null };
+}
+
+/**
+ * 8th Wall stores a landscape cover's tracking image turned a quarter (target.json.properties.isRotated). ARKit learns
+ * that stored picture, so the plugin turns this cover's content back to sit upright on the printed cover.
+ */
+export function isRotated(t: ArTrigger): boolean {
+  const p = t.target.json.properties;
+  return !!(p && typeof p === 'object' && (p as { isRotated?: unknown }).isRotated === true);
 }
