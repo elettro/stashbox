@@ -65,7 +65,8 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
         call.resolve(["supported": ARImageTrackingConfiguration.isSupported])
     }
 
-    /// targets: [{ name, image }], groupSize?: number (default 100), maxTracked?: number (default 4)
+    /// targets: [{ name, image }], groupSize?: number (default 100), maxTracked?: number (default 4),
+    /// always?: [name] (covers watched in every group, e.g. the demo covers on elettro.com/ar; the rest take turns)
     @objc func start(_ call: CAPPluginCall) {
         guard ARImageTrackingConfiguration.isSupported else {
             call.reject("This iPhone can't run AR.", "unsupported")
@@ -77,6 +78,7 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
             return (name, url)
         }
         let groupSize = max(1, min(100, call.getInt("groupSize") ?? 100))
+        let always = Set(call.getArray("always", String.self) ?? [])
         maxTracked = max(1, min(8, call.getInt("maxTracked") ?? 4))
 
         cameraAllowed { [weak self] ok in
@@ -94,7 +96,7 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
                     let images = await self.loadReferenceImages(targets, run: run)
                     await MainActor.run {
                         guard run == self.runId, let view = self.sceneView else { return }
-                        self.groups = stride(from: 0, to: images.count, by: groupSize).map { Set(images[$0 ..< min($0 + groupSize, images.count)]) }
+                        self.groups = Self.makeGroups(images, always: always, size: groupSize)
                         self.groupIndex = 0
                         self.runSession(view, reset: true)
                         self.startTimers()
@@ -252,6 +254,19 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
             notifyListeners("progress", data: ["loaded": loaded, "total": targets.count])
         }
         return out
+    }
+
+    /// Groups of at most `size` covers. Covers named in `always` are in every group (when they leave room for others);
+    /// the rest are split over the groups in order.
+    private static func makeGroups(_ images: [ARReferenceImage], always: Set<String>, size: Int) -> [Set<ARReferenceImage>] {
+        let pinned = images.filter { always.contains($0.name ?? "") }
+        let rest = images.filter { !always.contains($0.name ?? "") }
+        let room = size - pinned.count
+        guard !pinned.isEmpty, room >= 10 else {
+            return stride(from: 0, to: images.count, by: size).map { Set(images[$0 ..< min($0 + size, images.count)]) }
+        }
+        if rest.isEmpty { return [Set(pinned)] }
+        return stride(from: 0, to: rest.count, by: room).map { Set(pinned).union(rest[$0 ..< min($0 + room, rest.count)]) }
     }
 
     private static func cacheFile(for url: URL) -> URL {
