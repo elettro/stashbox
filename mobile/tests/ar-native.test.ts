@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { savings, alwaysWatched, coverSpec, dropRadioDuplicates, titleKey, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
+import { isRotated, savings, alwaysWatched, coverSpec, dropRadioDuplicates, titleKey, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
 
 const trig = (id: string, target: string, actions: any[] = []) => ({ id, name: id, target: { name: target, json: { imagePath: `https://ar.elettro.com/${target}_luminance.jpg` } }, actions });
 
@@ -142,5 +142,15 @@ describe('9:16 artwork list', () => {
     expect(cleanIndex({ a: 'https://x/a-9x16.png', b: 'http://x/b.png', c: 3, '': 'https://x' })).toEqual({ a: 'https://x/a-9x16.png' });
     expect(cleanIndex(null)).toEqual({});
     expect(cleanIndex(['https://x'])).toEqual({});
+  });
+});
+
+describe('turned 8th Wall covers', () => {
+  it('reads properties.isRotated from the target', () => {
+    const t = (props: unknown) => ({ id: 'a', name: 'a', brand: 'b', ref: 'b/s', target: { name: 'a', json: { imagePath: 'https://x', properties: props } }, actions: [] }) as unknown as ArTrigger;
+    expect(isRotated(t({ isRotated: true, width: 810 }))).toBe(true);
+    expect(isRotated(t({ isRotated: false }))).toBe(false);
+    expect(isRotated(t(undefined))).toBe(false);
+    expect(isRotated(t('yes'))).toBe(false);
   });
 });
