@@ -8,7 +8,8 @@ export interface Scratch {
   doneText?: string;
   note?: string;
   accent?: string;
-  cta?: { label: string; url: string };
+  /** A string here is another action's button text (the calculator's), so it is ignored. */
+  cta?: { label: string; url: string } | string;
 }
 
 const W = 560;
@@ -33,6 +34,7 @@ export function ScratchCard({ s, onOpen }: { s: Scratch; onOpen: (url: string) =
   const canvas = useRef<HTMLCanvasElement>(null);
   const [done, setDone] = useState(false);
   const down = useRef(false);
+  const cta = typeof s.cta === 'object' ? s.cta : null;
 
   useEffect(() => {
     const g = canvas.current?.getContext('2d');
@@ -92,8 +94,8 @@ export function ScratchCard({ s, onOpen }: { s: Scratch; onOpen: (url: string) =
         />
       </div>
       <p className="scratch__hint">{done ? s.doneText || 'Done!' : s.hint || 'Scratch with your finger.'}</p>
-      {done && s.cta?.url && (
-        <button type="button" className="cta scratch__cta" onClick={() => onOpen(s.cta!.url)}>{s.cta.label || 'Redeem'}</button>
+      {done && cta?.url && (
+        <button type="button" className="cta scratch__cta" onClick={() => onOpen(cta.url)}>{cta.label || 'Redeem'}</button>
       )}
       {s.note && <p className="scratch__note">{s.note}</p>}
     </div>

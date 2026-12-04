@@ -48,7 +48,14 @@ export interface ArAction {
   doneText?: string;
   note?: string;
   accent?: string;
-  cta?: { label: string; url: string };
+  /** scratch card: {label, url}; savings calculator: the button text */
+  cta?: { label: string; url: string } | string;
+  /** savings calculator (SolarMeister): yearly use slider, assumptions, 1-3 systems, label overrides */
+  kwh?: { min: number; max: number; step: number; value: number };
+  pricePerKwh?: number;
+  yieldPerKwp?: number;
+  systems?: { label: string; sub?: string; kwp: number; selfUse: number; price: number; url?: string }[];
+  labels?: Record<string, string | undefined>;
 }
 
 export interface ArTrigger {
@@ -157,7 +164,8 @@ export interface SortedActions {
   card: ArAction | null;
   song: ArAction | null;
   scratch: ArAction | null;
-  /** Forms and the savings calculator: the app opens these covers in the web scanner. */
+  calculator: ArAction | null;
+  /** Forms: the app opens these covers in the web scanner. */
   webOnly: ArAction | null;
   links: { label: string; url: string }[];
 }
@@ -172,7 +180,8 @@ export function sortActions(actions: ArAction[] | undefined): SortedActions {
     card: first('card'),
     song: first('song'),
     scratch: first('scratch'),
-    webOnly: first('form') || first('calculator'),
+    calculator: first('calculator'),
+    webOnly: first('form'),
     links: list.filter((a) => a.type === 'link' && a.url).map((a) => ({ label: a.label || 'Open', url: withUtm(a.url!) }))
   };
 }
@@ -234,7 +243,7 @@ function shuffled<T>(list: T[]): T[] {
   return a;
 }
 
-/** The web scanner for covers the app doesn't do natively yet (forms, the savings calculator). */
+/** The web scanner for covers the app doesn't do natively yet (forms). */
 export function webScannerUrl(t: ArTrigger): string {
   return `${SHARED_AR_ORIGIN}/${t.ref}`;
 }
@@ -427,3 +436,13 @@ export const StashboxAR = registerPlugin<StashboxARPlugin>('StashboxAR');
 
 /** The native scanner runs only in iPhone builds that turned it on; everywhere else the AR tab opens the web scanner. */
 export const NATIVE_AR = ARKIT_ENABLED && Capacitor.getPlatform() === 'ios';
+
+/**
+ * The savings estimate behind the calculator (same as the web scanner's logic.js savings): a system of `kwp` kWp makes
+ * kwp * yieldPerKwp kWh a year; `selfUse` of that is used in the house, capped by what the house uses at all.
+ */
+export function savings({ use, kwp, selfUse, yieldPerKwp, pricePerKwh, price }: { use: number; kwp: number; selfUse: number; yieldPerKwp: number; pricePerKwh: number; price: number }): { perYear: number; years: number | null } {
+  const made = kwp * yieldPerKwp * selfUse;
+  const perYear = Math.min(made, use) * pricePerKwh;
+  return { perYear, years: perYear > 0 ? price / perYear : null };
+}

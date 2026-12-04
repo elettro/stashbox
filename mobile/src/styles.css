@@ -604,3 +604,19 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .scratch canvas.is-done { opacity: 0; pointer-events: none; }
 .scratch__hint, .scratch__note { margin: 0; text-align: center; font-size: 12px; opacity: 0.6; }
 .scratch__cta { justify-content: center; background: var(--scratch-accent, var(--accent)); color: #0b1a10; }
+
+/* Savings calculator on an AR cover (port of the web scanner's calculator sheet). */
+.calc { display: grid; gap: 10px; }
+.calc__use { display: grid; gap: 6px; }
+.calc__head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.calc__head span { opacity: 0.75; }
+.calc__use input[type='range'] { width: 100%; accent-color: var(--calc-accent, var(--accent)); }
+.calc__seg { display: flex; gap: 6px; }
+.calc__seg button { flex: 1; display: grid; gap: 2px; padding: 8px 6px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: 700 14px system-ui; }
+.calc__seg button small { font-weight: 500; font-size: 11px; opacity: 0.7; }
+.calc__seg button[aria-pressed='true'] { background: var(--calc-accent, var(--accent)); border-color: transparent; color: #0b1a10; }
+.calc__row { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.calc__row span { opacity: 0.75; }
+.calc__row--big b { font-size: 22px; color: var(--calc-accent, var(--accent)); }
+.calc__cta { justify-content: center; background: var(--calc-accent, var(--accent)); color: #0b1a10; }
+.calc__note { margin: 0; text-align: center; font-size: 12px; opacity: 0.6; }
