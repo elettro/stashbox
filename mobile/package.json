@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:preview": "tsc --noEmit && STASHBOX_PREVIEW=1 vite build --outDir ../app-preview --emptyOutDir",
+    "build:preview": "tsc --noEmit && STASHBOX_PREVIEW=1 VITE_ROOM=1 vite build --outDir ../app-preview --emptyOutDir",
     "test": "vitest run",
     "sync": "npm run build && cap sync",
     "ios": "cap open ios",
@@ -31,8 +31,10 @@
     "@capgo/camera-preview": "^8.15.6",
     "@capgo/capacitor-uploader": "^8.3.34",
     "@dwbn/capacitor-plugin-playlist": "^8.4.11",
+    "@types/three": "^0.164.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.164.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",

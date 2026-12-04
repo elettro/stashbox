@@ -14,3 +14,9 @@ export const QUALIFY_SECONDS = 10;
  * can carry it while the release build doesn't.
  */
 export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
+
+/**
+ * The 3D Room (Radio > Room), a walk-around view of the catalog modeled on elettro.com/mall/radio/room.
+ * In review (Dean, 2026-12-04): on in the browser preview, off in app builds unless VITE_ROOM=1.
+ */
+export const ROOM_ENABLED = import.meta.env.VITE_ROOM === '1';
