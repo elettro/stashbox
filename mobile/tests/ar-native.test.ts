@@ -135,3 +135,12 @@ describe('savings calculator is native', () => {
     expect(calcLabels({ saves: 'Savings per year', locale: 'en-GB' })).toMatchObject({ saves: 'Savings per year', use: 'Dein Stromverbrauch pro Jahr', locale: 'en-GB' });
   });
 });
+
+describe('9:16 artwork list', () => {
+  it('keeps only https addresses keyed by song', async () => {
+    const { cleanIndex } = await import('../src/lib/portrait-art');
+    expect(cleanIndex({ a: 'https://x/a-9x16.png', b: 'http://x/b.png', c: 3, '': 'https://x' })).toEqual({ a: 'https://x/a-9x16.png' });
+    expect(cleanIndex(null)).toEqual({});
+    expect(cleanIndex(['https://x'])).toEqual({});
+  });
+});

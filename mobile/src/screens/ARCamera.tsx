@@ -3,6 +3,7 @@ import { Browser } from '@capacitor/browser';
 import type { PluginListenerHandle } from '@capacitor/core';
 import type { Song } from '../lib/catalog';
 import { player } from '../lib/player';
+import { artCache } from '../lib/art-cache';
 import { usePlayer } from '../hooks';
 import { AR_SCANNER_URL } from '../lib/ar';
 import {
@@ -32,6 +33,8 @@ const PIN_DELAY_MS = 600;
 
 interface Props {
   songs: Song[];
+  /** song key -> 9:16 artwork, shown behind the vertical clips on the on-screen card */
+  portraits: Record<string, string>;
   onClose: () => void;
   /** Close the camera and open this song in the player (Listen, or a song in the scanned playlist). */
   onListen: (key: string) => void;
@@ -44,7 +47,7 @@ interface Props {
  * page draws the buttons on top: the close button, the "May take a few seconds to scan" tip, the Playlist pill, and
  * the panel for the cover in view (Sound on / Listen / Buy, links, product cards).
  */
-export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
+export function ARCamera({ songs, portraits, onClose, onListen, onShop }: Props) {
   const [phase, setPhase] = useState<'loading' | 'scanning' | 'error'>('loading');
   const [progress, setProgress] = useState({ loaded: 0, total: 0 });
   const [message, setMessage] = useState('');
@@ -62,6 +65,8 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
 
   const songsRef = useRef(songs);
   songsRef.current = songs;
+  const portraitsRef = useRef(portraits);
+  portraitsRef.current = portraits;
   const covers = useRef<ArCovers | null>(null);
   const byName = useRef(new Map<string, ArTrigger>());
   const inView = useRef(new Set<string>());
@@ -104,6 +109,8 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
     const s = sortActions(t.actions);
     const key = songKeyOf(s.song);
     if (!key || !s.song) return;
+    const art = portraitsRef.current[key];
+    if (art) artCache.want(art); // on the phone before the card needs it, even off Wi-Fi
     // The song plays in the app's own player, so Listen just opens it, and it keeps going after the camera closes.
     const list = songsRef.current;
     const index = list.findIndex((x) => x.key === key);
@@ -198,6 +205,9 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
   const songKey = s ? songKeyOf(s.song) : '';
   const inCatalog = !!songKey && songs.some((x) => x.key === songKey);
   const songOn = !!songKey && playerState.queue[playerState.index]?.key === songKey && playerState.status === 'playing';
+  // The card is 9:16, so a song shows its 9:16 artwork there (kept on the phone), not the square cover.
+  const portrait = songKey ? portraits[songKey] : '';
+  const cardArt = portrait ? artCache.src(portrait) : '';
   const webOnly = s ? !!s.webOnly : false;
 
   return (
@@ -228,12 +238,12 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
           </div>
         )}
         {active && pinned && spec && spec.kind !== 'model' && (
-          <div className="ar-camera__pinned">
+          <div className="ar-camera__pinned" style={cardArt ? { backgroundImage: `url(${JSON.stringify(cardArt)})` } : undefined}>
             {spec.kind === 'video' ? (
               <video
                 key={clip}
                 src={spec.urls[clip % spec.urls.length]}
-                poster={spec.poster}
+                poster={cardArt || spec.poster}
                 autoPlay
                 playsInline
                 loop={spec.urls.length === 1}
@@ -242,7 +252,7 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
                 onError={() => { if (spec.urls.length > 1 && clip < spec.urls.length * 2) setClip((c) => c + 1); }}
               />
             ) : (
-              <img src={spec.urls[0]} alt="" />
+              <img src={cardArt || spec.urls[0]} alt="" />
             )}
           </div>
         )}

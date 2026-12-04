@@ -574,7 +574,7 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .ar-camera__middle { flex: 1; display: grid; place-items: center; min-height: 0; }
 .ar-camera__status { text-align: center; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); margin: 0 0 6px; }
 .ar-camera__error { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 20px; border-radius: 18px; background: rgba(0,0,0,0.7); pointer-events: auto; max-width: 320px; }
-.ar-camera__pinned { width: min(72vw, 300px); aspect-ratio: 9 / 16; max-height: 52vh; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.ar-camera__pinned { width: min(72vw, 300px); aspect-ratio: 9 / 16; max-height: 52vh; border-radius: 18px; overflow: hidden; background: #000 center / cover no-repeat; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 .ar-camera__pinned video, .ar-camera__pinned img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ar-camera__bottom { display: grid; gap: 8px; }
 .ar-camera__sheet { display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: rgba(16,16,20,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); max-height: 56vh; overflow: auto; }

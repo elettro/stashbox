@@ -1,6 +1,7 @@
 name: Build 3D Room covers
 
-# Small (256 px) cover thumbnails for the mobile app's 3D Room, in app-data/room-art/.
+# Small (256 px) cover thumbnails for the mobile app's 3D Room, in app-data/room-art/, and the list of
+# 9:16 song artwork the app's AR camera uses (app-data/art-9x16/index.json).
 # Run it by hand after new songs go live (or let the weekly run pick them up).
 # It also runs when this workflow or its script changes on a claude/ branch, and commits to that branch.
 
@@ -13,6 +14,7 @@ on:
     paths:
       - '.github/workflows/mobile-room-art.yml'
       - 'mobile/scripts/build-room-art.mjs'
+      - 'mobile/scripts/build-portrait-art.mjs'
 
 permissions:
   contents: write
@@ -35,20 +37,22 @@ jobs:
         run: command -v convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
       - name: Build thumbnails
         run: node mobile/scripts/build-room-art.mjs
+      - name: List 9:16 artwork
+        run: node mobile/scripts/build-portrait-art.mjs
       - name: Commit changes
         id: publish
         env:
           BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          git add -A -- app-data/room-art
+          git add -A -- app-data/room-art app-data/art-9x16
           if git diff --cached --quiet; then
             echo "Room covers already up to date."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update 3D Room cover thumbnails"
+          git commit -m "Update 3D Room cover thumbnails and 9:16 artwork list"
           for attempt in 1 2 3; do
             if git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH"; then
               echo "published=true" >> "$GITHUB_OUTPUT"
