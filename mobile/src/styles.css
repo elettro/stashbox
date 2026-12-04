@@ -582,8 +582,11 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .ar-camera__error { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 20px; border-radius: 18px; background: rgba(0,0,0,0.7); pointer-events: auto; max-width: 320px; }
 .ar-camera__pinned { width: min(72vw, 300px); aspect-ratio: 9 / 16; max-height: 52vh; border-radius: 18px; overflow: hidden; background: #000 center / cover no-repeat; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 .ar-camera__pinned video, .ar-camera__pinned img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ar-camera__bottom { display: grid; gap: 8px; }
-.ar-camera__sheet { display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: rgba(16,16,20,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); max-height: 56vh; overflow: auto; }
+.ar-camera__bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; }
+.ar-camera__sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border-radius: 20px; background: rgba(16,16,20,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); max-height: 56vh; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+/* A calculator or scratch card needs the room: the sheet may grow up to the top bar and scrolls past that. */
+.ar-camera__sheet--tall { max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 80px); }
+.ar-camera__sheet--tall .ar-camera__title h2 { white-space: normal; }
 .ar-camera__sheet h2 { margin: 0; font-size: 18px; }
 .ar-camera__sheet p { margin: 0; font-size: 13px; }
 .ar-camera__sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -601,7 +604,7 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .ar-camera__go { font-size: 13px; font-weight: 700; color: var(--accent); flex: none; }
 
 /* Scratch card (native AR): a silver layer over the prize, rubbed off with a finger. */
-.scratch { display: grid; gap: 8px; }
+.scratch { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .scratch__card { position: relative; height: 100px; border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, #fff3b8, var(--scratch-accent, #ffd21f)); }
 .scratch__under { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; color: #1a1a1a; }
 .scratch__under b { font: 800 22px system-ui; }
@@ -609,20 +612,22 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .scratch canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; transition: opacity 0.4s; }
 .scratch canvas.is-done { opacity: 0; pointer-events: none; }
 .scratch__hint, .scratch__note { margin: 0; text-align: center; font-size: 12px; opacity: 0.6; }
-.scratch__cta { justify-content: center; background: var(--scratch-accent, var(--accent)); color: #0b1a10; }
+.scratch__cta { justify-self: stretch; justify-content: center; white-space: normal; background: var(--scratch-accent, var(--accent)); color: #0b1a10; }
 
 /* Savings calculator on an AR cover (port of the web scanner's calculator sheet). */
-.calc { display: grid; gap: 10px; }
+.calc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .calc__use { display: grid; gap: 6px; }
-.calc__head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.calc__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 13px; }
+.calc__head b { margin-left: auto; }
 .calc__head span { opacity: 0.75; }
-.calc__use input[type='range'] { width: 100%; accent-color: var(--calc-accent, var(--accent)); }
+.calc__use input[type='range'] { width: 100%; min-width: 0; margin: 0; accent-color: var(--calc-accent, var(--accent)); }
 .calc__seg { display: flex; gap: 6px; }
-.calc__seg button { flex: 1; display: grid; gap: 2px; padding: 8px 6px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: 700 14px system-ui; }
+.calc__seg button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: grid; gap: 2px; padding: 8px 6px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; color: inherit; font: 700 14px system-ui; }
 .calc__seg button small { font-weight: 500; font-size: 11px; opacity: 0.7; }
 .calc__seg button[aria-pressed='true'] { background: var(--calc-accent, var(--accent)); border-color: transparent; color: #0b1a10; }
-.calc__row { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.calc__row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; font-size: 14px; }
+.calc__row b { margin-left: auto; text-align: right; }
 .calc__row span { opacity: 0.75; }
 .calc__row--big b { font-size: 22px; color: var(--calc-accent, var(--accent)); }
-.calc__cta { justify-content: center; background: var(--calc-accent, var(--accent)); color: #0b1a10; }
+.calc__cta { justify-self: stretch; justify-content: center; text-align: center; white-space: normal; background: var(--calc-accent, var(--accent)); color: #0b1a10; }
 .calc__note { margin: 0; text-align: center; font-size: 12px; opacity: 0.6; }

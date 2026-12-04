@@ -237,7 +237,7 @@ export function ARCamera({ songs, portraits, onClose, onListen, onShop }: Props)
             <button type="button" className="cta" onClick={() => void Browser.open({ url: AR_SCANNER_URL, presentationStyle: 'fullscreen' })}>Use the web scanner</button>
           </div>
         )}
-        {active && pinned && spec && spec.kind !== 'model' && (
+        {active && pinned && spec && spec.kind !== 'model' && !s?.calculator && !s?.scratch && (
           <div className="ar-camera__pinned" style={cardArt ? { backgroundImage: `url(${JSON.stringify(cardArt)})` } : undefined}>
             {spec.kind === 'video' ? (
               <video
@@ -283,7 +283,7 @@ export function ARCamera({ songs, portraits, onClose, onListen, onShop }: Props)
         )}
 
         {active && s && (
-          <section className="ar-camera__sheet">
+          <section className={`ar-camera__sheet${s.calculator || s.scratch ? ' ar-camera__sheet--tall' : ''}`}>
             <div className="ar-camera__sheet-head">
               <div className="ar-camera__title">
                 <h2>{s.card?.title || s.scratch?.title || s.calculator?.title || s.song?.title || active.name}</h2>
