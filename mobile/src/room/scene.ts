@@ -18,6 +18,7 @@ const EYE = 2.0;
 const ORBIT_R = 2.3; // the ring around the turntable
 const ART_INDEX = `${SITE_ROOT}/app-data/room-art/index.json`;
 const ART_BASE = `${SITE_ROOT}/app-data/room-art/`;
+const LOCAL_ART_BASE = './room-art/';
 
 interface CoverObj {
   song: Song;
@@ -434,13 +435,20 @@ export class RoomScene {
   }
 
   private async loadArt(): Promise<void> {
-    let index: Record<string, { u: string; f: string }> = {};
-    try {
-      const res = await fetch(ART_INDEX, { cache: 'no-cache' });
-      if (res.ok) index = await res.json();
-    } catch {
-      /* no thumbnails: placeholders stay */
-    }
+    // Covers packed into the app come first (instant, offline); stashbox.com has the ones for songs added since.
+    type ArtIndex = Record<string, { u: string; f: string }>;
+    const getIndex = async (url: string): Promise<ArtIndex> => {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        return res.ok ? await res.json() : {};
+      } catch {
+        return {};
+      }
+    };
+    const [local, remote] = await Promise.all([getIndex(LOCAL_ART_BASE + 'index.json'), getIndex(ART_INDEX)]);
+    const index: Record<string, { u: string; src: string }> = {};
+    for (const [k, v] of Object.entries(remote)) index[k] = { u: v.u, src: ART_BASE + v.f };
+    for (const [k, v] of Object.entries(local)) if (!index[k] || index[k].u === v.u) index[k] = { u: v.u, src: LOCAL_ART_BASE + v.f };
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
     const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
@@ -453,7 +461,7 @@ export class RoomScene {
         const entry = index[c.song.key];
         if (!entry || entry.u !== c.song.artwork) continue; // cover changed since the thumbnails were built
         try {
-          const tex = await loader.loadAsync(ART_BASE + entry.f);
+          const tex = await loader.loadAsync(entry.src);
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = maxAniso;
           const old = c.art.material.map;

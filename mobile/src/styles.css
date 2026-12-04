@@ -556,12 +556,9 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
   padding: 8px 14px; border-radius: 999px; font-size: 13px; color: #fff; text-align: center;
   background: rgba(20, 16, 30, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none;
 }
-.hero__room {
-  height: 34px; padding: 0 12px; margin-left: auto; margin-right: 4px; border-radius: 999px;
-  font-size: 13px; font-weight: 800; letter-spacing: 0.04em; color: #ffb02e;
-  border: 1px solid rgba(255, 176, 46, 0.5); background: rgba(255, 176, 46, 0.08);
-}
-
+.hero__actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.hero__actions .cta { justify-self: stretch; justify-content: center; padding-left: 18px; padding-right: 18px; white-space: nowrap; }
+.cta--records { background: #22c55e; color: #04140a; box-shadow: 0 0 18px rgba(34, 197, 94, 0.35); }
 
 /* Native AR camera (ARKit): the camera is native and sits behind the web view, so the page goes see-through. */
 html.ar-camera-on, html.ar-camera-on body, html.ar-camera-on #root, html.ar-camera-on .app { background: transparent !important; }
