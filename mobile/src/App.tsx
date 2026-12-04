@@ -24,6 +24,7 @@ import { counts } from './lib/counts';
 import { MULTICAM_ENABLED } from './lib/config';
 import { uploads } from './lib/multicam-uploads';
 import { offline } from './lib/offline';
+import { artCache } from './lib/art-cache';
 import { outbox } from './lib/outbox';
 import { player } from './lib/player';
 import { useOffline, usePlayer } from './hooks';
@@ -33,6 +34,13 @@ type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'ar' | 'library';
 export function App() {
   const [songs, setSongs] = useState<Song[]>([]);
   useEffect(() => counts.seed(songs), [songs]);
+  // Song covers: keep them on the phone (all of them on Wi-Fi), drop ones the catalog no longer uses.
+  useEffect(() => {
+    if (!songs.length) return;
+    const urls = songs.map((s) => s.artwork).filter(Boolean);
+    artCache.prefetch(urls);
+    void artCache.prune(urls);
+  }, [songs]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('radio');
@@ -43,6 +51,11 @@ export function App() {
   const playerState = usePlayer();
   const offlineState = useOffline();
   const toast = playerState.status !== 'error' ? playerState.error : '';
+  // The next song's cover, ready before it starts.
+  const nextArt = playerState.queue[playerState.index + 1]?.artwork ?? '';
+  useEffect(() => {
+    if (nextArt) artCache.want(nextArt);
+  }, [nextArt]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => player.clearError(), 5000);
