@@ -16,6 +16,8 @@ const COVER = 0.86;
 const ROW0 = 0.75; // height of the bottom row's center
 const EYE = 2.0;
 const HERO_Y = 1.95; // center of the floating cover, in turntable units (clears the platter)
+const HERO_Y_SMALL = 1.35; // where the shrunk cover floats
+const HERO_SMALL = 1 / 3; // tapping the cover shrinks it to this (Dean, 2026-12-04); tap again to grow it back
 const ORBIT_R = 2.3; // the ring around the turntable
 const ART_INDEX = `${SITE_ROOT}/app-data/room-art/index.json`;
 const ART_BASE = `${SITE_ROOT}/app-data/room-art/`;
@@ -216,6 +218,9 @@ export class RoomScene {
   private playing = false;
   private armAngle = 0;
   private heroShow = 0;
+  /** The floating cover is shrunk out of the way (tap it to toggle). */
+  private heroSmall = false;
+  private heroSize = 1;
 
   // pointers
   private pointers = new Map<number, { x: number; y: number }>();
@@ -610,6 +615,11 @@ export class RoomScene {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    // A tap on the floating cover of what's playing shrinks it out of the way, or grows it back.
+    if (this.currentKey && this.heroShow > 0.5 && this.raycaster.intersectObject(this.hero, false).length) {
+      this.heroSmall = !this.heroSmall;
+      return;
+    }
     const hits = this.raycaster.intersectObjects(this.covers.filter((c) => c.group.visible && c.art.material.opacity > 0.5).map((c) => c.art), false);
     const key = hits[0]?.object.userData.key as string | undefined;
     const c = key ? this.byKey.get(key) : undefined;
@@ -722,7 +732,14 @@ export class RoomScene {
     this.arm.rotation.x = this.playing ? 0.02 : -0.04;
     this.heroShow = damp(this.heroShow, this.currentKey ? 1 : 0, 3, dt);
     this.hero.material.opacity = this.heroShow;
-    this.hero.position.y = HERO_Y + Math.sin(t * 1.1) * 0.08;
+    this.heroSize = damp(this.heroSize, this.heroSmall ? HERO_SMALL : 1, 7, dt);
+    const grown = (this.heroSize - HERO_SMALL) / (1 - HERO_SMALL); // 0 small .. 1 full
+    this.hero.scale.setScalar(this.heroSize);
+    this.heroGlow.scale.setScalar(6 * this.heroSize);
+    this.heroGlow.scale.z = 1;
+    const heroY = HERO_Y_SMALL + (HERO_Y - HERO_Y_SMALL) * grown;
+    this.heroGlow.position.y = heroY;
+    this.hero.position.y = heroY + Math.sin(t * 1.1) * 0.08 * this.heroSize;
     this.hero.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z) + Math.sin(t * 0.6) * 0.25;
     this.heroGlow.material.opacity = this.heroShow * (this.playing ? 0.45 + 0.1 * Math.sin(t * 3) : 0.25);
     this.beam.material.opacity = 0.05 + (this.playing ? 0.025 * (1 + Math.sin(t * 2)) : 0);
