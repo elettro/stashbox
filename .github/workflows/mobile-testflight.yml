@@ -206,7 +206,7 @@ jobs:
             echo "It appears in TestFlight after Apple finishes processing (usually 5-30 minutes)."
             echo "- Multi-Cam: ${MULTICAM}"
             echo "- Native AR (ARKit): ${ARKIT}"
-            [ -n "$NOTES" ] && echo "- What to test: ${NOTES}"
+            if [ -n "$NOTES" ]; then echo "- What to test: ${NOTES}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the API key
