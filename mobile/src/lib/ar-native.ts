@@ -169,7 +169,18 @@ export function songKeyOf(song: ArAction | null | undefined): string {
 }
 
 /** What goes on the cover itself (drawn natively), or null when nothing does. */
-export function coverSpec(t: ArTrigger): null | { kind: 'video' | 'images'; urls: string[]; poster?: string; seconds?: number; fit?: string; scale?: number; loop?: boolean } {
+export interface CoverSpec {
+  kind: 'video' | 'images';
+  urls: string[];
+  poster?: string;
+  seconds?: number;
+  fit?: string;
+  scale?: number;
+  loop?: boolean;
+}
+
+/** Shuffles a song's clips, so call it once per cover found, not on every render. */
+export function coverSpec(t: ArTrigger): CoverSpec | null {
   const s = sortActions(t.actions);
   if (s.video && s.video.url) return { kind: 'video', urls: [s.video.url], fit: s.video.fit || 'crop', scale: s.video.scale || 1, loop: s.video.loop !== false };
   if (s.gallery && s.gallery.images?.length) return { kind: 'images', urls: s.gallery.images, seconds: s.gallery.seconds || 3, fit: 'fill', scale: s.gallery.scale || 1 };

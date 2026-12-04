@@ -17,6 +17,7 @@ import {
   webScannerUrl,
   withUtm,
   type ArCovers,
+  type CoverSpec,
   type ArTrigger,
   type ScannedSong
 } from '../lib/ar-native';
@@ -47,6 +48,10 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
   const [hint, setHint] = useState(false);
   const [active, setActive] = useState<ArTrigger | null>(null);
   const [pinned, setPinned] = useState(false);
+  // What plays on the active cover, worked out once per cover (a song's clips are shuffled), so the on-screen card
+  // plays the same clips and doesn't restart on every re-render.
+  const [spec, setSpec] = useState<CoverSpec | null>(null);
+  const [clip, setClip] = useState(0);
   const [videoMuted, setVideoMuted] = useState(true);
   const [playlist, setPlaylist] = useState<ScannedSong[]>(() => scannedPlaylist.list());
   const [playlistOpen, setPlaylistOpen] = useState(false);
@@ -71,6 +76,7 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
     const was = activeRef.current;
     activeRef.current = null;
     setActive(null);
+    setSpec(null);
     setPinned(false);
     window.clearTimeout(pinTimer.current);
     if (was) void StashboxAR.clearCover({ name: was.target.name }).catch(() => {});
@@ -88,8 +94,10 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
     activeRef.current = t;
     setActive(t);
     setVideoMuted(true);
-    const spec = coverSpec(t);
-    if (spec) void StashboxAR.showOnCover({ name: t.target.name, ...spec, placement: t.placement, muted: true }).catch(() => {});
+    const next = coverSpec(t);
+    setSpec(next);
+    setClip(0);
+    if (next) void StashboxAR.showOnCover({ name: t.target.name, ...next, placement: t.placement, muted: true }).catch(() => {});
     const s = sortActions(t.actions);
     const key = songKeyOf(s.song);
     if (!key || !s.song) return;
@@ -185,7 +193,6 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
   const inCatalog = !!songKey && songs.some((x) => x.key === songKey);
   const songOn = !!songKey && playerState.queue[playerState.index]?.key === songKey && playerState.status === 'playing';
   const webOnly = s ? !!(s.webOnly || (s.model && !s.video && !s.gallery && !s.song)) : false;
-  const spec = active ? coverSpec(active) : null;
 
   return (
     <div className="ar-camera">
@@ -217,7 +224,17 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
         {active && pinned && spec && (
           <div className="ar-camera__pinned">
             {spec.kind === 'video' ? (
-              <video src={spec.urls[0]} poster={spec.poster} autoPlay playsInline loop muted={s?.song ? true : videoMuted} />
+              <video
+                key={clip}
+                src={spec.urls[clip % spec.urls.length]}
+                poster={spec.poster}
+                autoPlay
+                playsInline
+                loop={spec.urls.length === 1}
+                muted={s?.song ? true : videoMuted}
+                onEnded={() => setClip((c) => c + 1)}
+                onError={() => { if (spec.urls.length > 1 && clip < spec.urls.length * 2) setClip((c) => c + 1); }}
+              />
             ) : (
               <img src={spec.urls[0]} alt="" />
             )}
