@@ -14,11 +14,13 @@ const STEPS = [
 
 interface Props {
   songs: Song[];
+  /** song key -> 9:16 artwork */
+  portraits: Record<string, string>;
   onListen: (key: string) => void;
   onShop: (key: string) => void;
 }
 
-export function AR({ songs, onListen, onShop }: Props) {
+export function AR({ songs, portraits, onListen, onShop }: Props) {
   // iPhone builds with the native scanner (ARKit) open it here; everywhere else the web scanner opens in the in-app browser.
   const [camera, setCamera] = useState(false);
   const open = () => (NATIVE_AR ? setCamera(true) : void Browser.open({ url: AR_SCANNER_URL, presentationStyle: 'fullscreen' }));
@@ -42,6 +44,7 @@ export function AR({ songs, onListen, onShop }: Props) {
       {camera && (
         <ARCamera
           songs={songs}
+          portraits={portraits}
           onClose={() => setCamera(false)}
           onListen={(key) => { setCamera(false); onListen(key); }}
           onShop={(key) => { setCamera(false); onShop(key); }}

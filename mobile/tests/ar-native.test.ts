@@ -94,3 +94,12 @@ describe('scan tip and playlist', () => {
     expect(rememberSong([e('a')], e('b'), 1).map((x) => x.key)).toEqual(['b']);
   });
 });
+
+describe('9:16 artwork list', () => {
+  it('keeps only https addresses keyed by song', async () => {
+    const { cleanIndex } = await import('../src/lib/portrait-art');
+    expect(cleanIndex({ a: 'https://x/a-9x16.png', b: 'http://x/b.png', c: 3, '': 'https://x' })).toEqual({ a: 'https://x/a-9x16.png' });
+    expect(cleanIndex(null)).toEqual({});
+    expect(cleanIndex(['https://x'])).toEqual({});
+  });
+});

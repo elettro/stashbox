@@ -25,6 +25,7 @@ import { MULTICAM_ENABLED } from './lib/config';
 import { uploads } from './lib/multicam-uploads';
 import { offline } from './lib/offline';
 import { artCache } from './lib/art-cache';
+import { loadPortraitIndex, savedPortraitIndex, type PortraitIndex } from './lib/portrait-art';
 import { outbox } from './lib/outbox';
 import { player } from './lib/player';
 import { useOffline, usePlayer } from './hooks';
@@ -34,13 +35,18 @@ type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'ar' | 'library';
 export function App() {
   const [songs, setSongs] = useState<Song[]>([]);
   useEffect(() => counts.seed(songs), [songs]);
-  // Song covers: keep them on the phone (all of them on Wi-Fi), drop ones the catalog no longer uses.
+  // Each song's 9:16 artwork (for the AR camera's vertical card), next to the square covers.
+  const [portraits, setPortraits] = useState<PortraitIndex>(savedPortraitIndex);
+  useEffect(() => {
+    void loadPortraitIndex(setPortraits);
+  }, []);
+  // Song covers, square and 9:16: keep them on the phone (all of them on Wi-Fi), drop ones the catalog no longer uses.
   useEffect(() => {
     if (!songs.length) return;
-    const urls = songs.map((s) => s.artwork).filter(Boolean);
+    const urls = [...songs.map((s) => s.artwork), ...songs.map((s) => portraits[s.key])].filter((u): u is string => Boolean(u));
     artCache.prefetch(urls);
     void artCache.prune(urls);
-  }, [songs]);
+  }, [songs, portraits]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('radio');
@@ -146,7 +152,7 @@ export function App() {
         ) : tab === 'shows' ? (
           <Shows onSignIn={() => setAuthOpen(true)} />
         ) : tab === 'ar' ? (
-          <AR songs={songs} onListen={(key) => playSongKey(key)} onShop={openShopFor} />
+          <AR songs={songs} portraits={portraits} onListen={(key) => playSongKey(key)} onShop={openShopFor} />
         ) : error && !songs.length ? (
           <div className="empty-state">
             <h2>Offline</h2>
