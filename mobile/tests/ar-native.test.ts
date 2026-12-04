@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alwaysWatched, coverSpec, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
+import { alwaysWatched, coverSpec, dropRadioDuplicates, titleKey, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
 
 const trig = (id: string, target: string, actions: any[] = []) => ({ id, name: id, target: { name: target, json: { imagePath: `https://ar.elettro.com/${target}_luminance.jpg` } }, actions });
 
@@ -33,6 +33,22 @@ describe('native AR cover list', () => {
   it('points files on any AR host at ar.stashbox.com and leaves other hosts alone', () => {
     const hosts = new Set(['ar.elettro.com']);
     expect(localize({ a: ['https://ar.elettro.com/x/y.jpg?v=1', 'https://cdn.example.com/z.mp4'], n: 2 }, hosts)).toEqual({ a: ['https://ar.stashbox.com/x/y.jpg?v=1', 'https://cdn.example.com/z.mp4'], n: 2 });
+  });
+});
+
+describe('Radio songs win over demo covers of the same song', () => {
+  it('matches titles without notes or punctuation', () => {
+    expect(titleKey('Marie-Claude (French)')).toBe(titleKey('Marie-Claude'));
+    expect(titleKey("I'm Waiting")).toBe('imwaiting');
+  });
+
+  it('leaves out an Elettro demo cover named like a Radio song', () => {
+    const song = (title: string) => [{ type: 'song', title, listen: 'https://stashbox.com/radio/?song=x' }];
+    const all = mergeSets([
+      { ref: 'stashbox/radio', set: { triggers: [{ ...trig('r1', 'radio-lmd'), actions: song('Let Me Down (Live)') }] } },
+      { ref: 'elettro/ar', set: { triggers: [{ ...trig('let-me-down', 'let-me-down'), name: 'Let Me Down' }, { ...trig('other', 'other'), name: 'Not a song' }] } }
+    ]);
+    expect(dropRadioDuplicates(all).map((t) => t.id)).toEqual(['stashbox--r1', 'elettro--other']);
   });
 });
 

@@ -104,6 +104,23 @@ export function mergeSets(parts: { ref: string; set: any }[]): ArTrigger[] {
   return out;
 }
 
+/** A song title as a comparable key: no "(live)" / "(French)" notes, no case, no punctuation. */
+export function titleKey(title: string | undefined): string {
+  return String(title || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
+}
+
+/**
+ * The Elettro demo covers (elettro.com/ar) are Stashbox songs whose artwork is also a Radio cover. Two markers of one
+ * picture fight in ARKit and the demo one (a card or gallery) can win. In the app a cover of a Radio song always plays
+ * that song with its own video clips, so a non-Radio cover named like a Radio song is left out.
+ */
+export function dropRadioDuplicates(triggers: ArTrigger[]): ArTrigger[] {
+  const songs = new Set(
+    triggers.filter((t) => t.ref === OWN_SCAN).map((t) => titleKey(sortActions(t.actions).song?.title)).filter(Boolean)
+  );
+  return triggers.filter((t) => t.ref === OWN_SCAN || !songs.has(titleKey(t.name)));
+}
+
 /** Manifests carry addresses on whichever AR host compiled them; every AR host serves the same files. */
 export function localize<T>(value: T, hosts: Set<string>, origin = AR_ORIGIN): T {
   if (typeof value === 'string') {
@@ -330,7 +347,7 @@ export async function loadCovers(): Promise<ArCovers> {
     );
     const parts = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []));
     const covers: ArCovers = {
-      triggers: mergeSets(parts).filter((t) => t.target.json && typeof t.target.json.imagePath === 'string'),
+      triggers: dropRadioDuplicates(mergeSets(parts)).filter((t) => t.target.json && typeof t.target.json.imagePath === 'string'),
       statsApi: typeof domains._api === 'string' ? domains._api.replace(/\/$/, '') : ''
     };
     if (!covers.triggers.length) throw new Error('no covers');
