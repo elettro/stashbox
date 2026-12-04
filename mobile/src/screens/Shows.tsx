@@ -1,3 +1,4 @@
+import { analytics } from '../lib/analytics';
 import { useEffect, useState } from 'react';
 import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
@@ -88,7 +89,7 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
       footer={
         <div className="show-actions">
           {firstTickets ? (
-            <button className="cta" onClick={() => Browser.open({ url: firstTickets.ticketUrl })}>Get tickets</button>
+            <button className="cta" onClick={() => { analytics.event('ticket_click', { show: show.title.slice(0, 100) }); void Browser.open({ url: firstTickets.ticketUrl }); }}>Get tickets</button>
           ) : (
             <button className="cta" onClick={() => Browser.open({ url: show.bookUrl })}>Book this show</button>
           )}
@@ -116,7 +117,7 @@ function ShowSheet({ show, onClose }: { show: Show | null; onClose: () => void }
                 <span className="muted">{[d.venue, d.city].filter(Boolean).join(', ')}</span>
               </span>
               {d.ticketUrl && (
-                <button className="link-button" onClick={() => Browser.open({ url: d.ticketUrl })}>Tickets</button>
+                <button className="link-button" onClick={() => { analytics.event('ticket_click', { show: show.title.slice(0, 100) }); void Browser.open({ url: d.ticketUrl }); }}>Tickets</button>
               )}
             </li>
           ))}

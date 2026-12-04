@@ -10,6 +10,7 @@
  * Keep the two in step when the manifest format changes.
  */
 import { Capacitor, CapacitorHttp, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { analytics } from './analytics';
 import { ARKIT_ENABLED } from './config';
 
 export const AR_ORIGIN = 'https://ar.stashbox.com';
@@ -389,12 +390,13 @@ export async function loadCovers(): Promise<ArCovers> {
 
 const lastSent = new Map<string, number>();
 export function trackScan(covers: ArCovers, t: ArTrigger, kind: 'scan' | 'tap'): void {
-  if (!covers.statsApi) return;
   const ref = eventRef(t);
   const key = `${ref.brand}/${ref.trigger}/${kind}`;
   const now = Date.now();
   if (now - (lastSent.get(key) || 0) < (kind === 'scan' ? 20000 : 3000)) return; // holding on a cover is one scan
   lastSent.set(key, now);
+  analytics.event(kind === 'scan' ? 'ar_scan' : 'ar_tap', { brand: String(ref.brand).slice(0, 100), trigger: String(ref.trigger).slice(0, 100) });
+  if (!covers.statsApi) return;
   void fetch(covers.statsApi + '/event', { method: 'POST', body: JSON.stringify({ ...ref, kind }), mode: 'no-cors', keepalive: true }).catch(() => {});
 }
 

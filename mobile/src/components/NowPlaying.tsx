@@ -1,3 +1,4 @@
+import { analytics, songParams } from '../lib/analytics';
 import { Share } from '@capacitor/share';
 import { useEffect, useState } from 'react';
 import { SITE_ROOT } from '../lib/config';
@@ -69,7 +70,10 @@ export function NowPlaying({
     try {
       await account.toggleLike(song);
       // Public count only goes up, like the website.
-      if (!liked) void counts.like(song, source);
+      if (!liked) {
+        void counts.like(song, source);
+        analytics.event('song_like', songParams(song));
+      }
     } catch {
       /* toggleLike already rolled back */
     }
@@ -85,6 +89,7 @@ export function NowPlaying({
       return; // cancelled or unavailable: don't count it
     }
     void counts.share(song, source);
+    analytics.event('share', { ...songParams(song), content_type: 'song', item_id: song.key.slice(0, 100) });
   };
 
   return (
