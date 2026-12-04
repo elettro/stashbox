@@ -6,6 +6,8 @@ import { SearchIcon, ShuffleIcon } from '../components/Icons';
 import { useMemo, useState } from 'react';
 import { AllSongs, type BrowseStart } from './AllSongs';
 import type { Shelf } from '../lib/catalog';
+import { ROOM_ENABLED } from '../lib/config';
+import { Room } from './Room';
 
 function startFor(shelf: Shelf): BrowseStart {
   if (shelf.id === 'featured') return { filter: { kind: 'featured' }, sort: 'title' };
@@ -21,7 +23,10 @@ export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void 
   const [browse, setBrowse] = useState<BrowseStart | null>(null);
   const moods = useMemo(() => moodList(songs), [songs]);
   const [mood, setMood] = useState('');
+  // The browser preview can open straight into the Room with ?room in the address.
+  const [room, setRoom] = useState(() => ROOM_ENABLED && typeof location !== 'undefined' && new URLSearchParams(location.search).has('room'));
 
+  if (room) return <Room songs={songs} onBack={() => setRoom(false)} />;
   if (browse) return <AllSongs songs={songs} start={browse} onBack={() => setBrowse(null)} />;
 
   return (
@@ -29,6 +34,11 @@ export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void 
       <header className="hero">
         <div className="hero__top">
           <p className="eyebrow">Stashbox Radio</p>
+          {ROOM_ENABLED && (
+            <button className="hero__room" onClick={() => setRoom(true)} disabled={!songs.length}>
+              3D Room
+            </button>
+          )}
           <button className="icon-button hero__search" onClick={onSearch} aria-label="Search">
             <SearchIcon />
           </button>
