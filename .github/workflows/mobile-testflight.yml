@@ -158,6 +158,17 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive > "$RUNNER_TEMP/archive.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/archive.log" | head -40; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
           grep -E 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
+          # Prebuilt frameworks (Firebase Analytics, GoogleAppMeasurement) arrive signed by their vendor. An unsigned
+          # archive leaves that signature in place and the export then refuses them ("not properly signed"), so take it
+          # off: the export signs every framework with the distribution certificate.
+          for fw in "$RUNNER_TEMP"/StashboxRadio.xcarchive/Products/Applications/*.app/Frameworks/*.framework; do
+            [ -d "$fw" ] || continue
+            if codesign -dv "$fw" >/dev/null 2>&1; then
+              echo "Removing vendor signature from $(basename "$fw")"
+              codesign --remove-signature "$fw"
+              rm -rf "$fw/_CodeSignature"
+            fi
+          done
 
       - name: Upload to App Store Connect
         if: steps.secrets.outputs.ready == 'true'
