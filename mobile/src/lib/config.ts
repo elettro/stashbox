@@ -16,6 +16,12 @@ export const QUALIFY_SECONDS = 10;
 export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
 
 /**
+ * The 3D Room (Radio > Room), a walk-around view of the catalog modeled on elettro.com/mall/radio/room.
+ * In review (Dean, 2026-12-04): on in the browser preview, off in app builds unless VITE_ROOM=1.
+ */
+export const ROOM_ENABLED = import.meta.env.VITE_ROOM === '1';
+
+/**
  * Native AR scanner (ARKit) in the AR tab, iPhone only. Off unless the build sets VITE_ARKIT=1 (the iOS TestFlight
  * workflow's "Native AR" switch), so the web scanner stays the AR tab until Dean approves the native one.
  */

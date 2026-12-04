@@ -22,6 +22,10 @@ on:
         description: 'Turn on Multi-Cam ("Film the show") in this build'
         type: boolean
         default: true
+      room:
+        description: 'Turn on the 3D Room (Radio > 3D Room) in this build'
+        type: boolean
+        default: false
       arkit:
         description: 'Native AR camera (ARKit) in the AR tab instead of the web scanner'
         type: boolean
@@ -89,6 +93,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
+          VITE_ROOM: ${{ inputs.room && '1' || '' }}
           VITE_ARKIT: ${{ inputs.arkit && '1' || '' }}
         run: |
           npm ci
