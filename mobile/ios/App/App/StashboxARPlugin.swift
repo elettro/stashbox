@@ -541,7 +541,12 @@ final class CoverOverlay {
             .concatenating(CGAffineTransform(translationX: shown.minX, y: shown.minY))
             .concatenating(transform.inverted())
             .concatenating(CGAffineTransform(scaleX: 1 / w, y: 1 / h))
-        return (CATransform3DMakeAffineTransform(m), dw / dh)
+        let matrix = SCNMatrix4(
+            m11: Float(m.a), m12: Float(m.b), m13: 0, m14: 0,
+            m21: Float(m.c), m22: Float(m.d), m23: 0, m24: 0,
+            m31: 0, m32: 0, m33: 1, m34: 0,
+            m41: Float(m.tx), m42: Float(m.ty), m43: 0, m44: 1)
+        return (matrix, dw / dh)
     }
 
     private func showStill(_ image: UIImage?) {
