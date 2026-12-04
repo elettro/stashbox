@@ -131,7 +131,10 @@ jobs:
           fi
           echo "API key OK"
 
-      - name: Archive (signed for the App Store)
+      # Archived unsigned: signing at archive time made Xcode create a new "Apple Development" certificate on every
+      # fresh runner, until the account hit Apple's certificate limit (run 15, 2026-12-04). The upload step below
+      # signs the app with Apple's cloud-managed distribution certificate instead, which needs no certificate here.
+      - name: Archive (unsigned; the upload step signs it)
         if: steps.secrets.outputs.ready == 'true'
         working-directory: mobile/ios/App
         env:
@@ -151,7 +154,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive > "$RUNNER_TEMP/archive.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/archive.log" | head -40; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
           grep -E 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
