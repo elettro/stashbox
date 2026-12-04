@@ -1,3 +1,4 @@
+import { analytics } from '../lib/analytics';
 import { useEffect, useState } from 'react';
 import { Browser } from '@capacitor/browser';
 import { cart, defaultChoice, findVariant, formatPrice, SHOP_ROOT, sized, type ShopProduct } from '../lib/shop';
@@ -38,6 +39,7 @@ export function ProductSheet({ product, onClose, onAdded }: { product: ShopProdu
           onClick={() => {
             if (!variant) return;
             cart.add(product, variant);
+            analytics.event('add_to_cart', { item_id: product.handle.slice(0, 100), item_name: product.title.slice(0, 100), value: variant.price, currency: 'USD' });
             onAdded();
           }}
         >

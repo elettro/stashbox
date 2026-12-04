@@ -11,6 +11,23 @@ const config: CapacitorConfig = {
   },
   android: {
     backgroundColor: '#0b0b0d'
+  },
+  experimental: {
+    ios: {
+      spm: {
+        // Traits need Swift tools 6.1+.
+        swiftToolsVersion: '6.1',
+        // Google Analytics (Firebase) without the advertising ID (IDFA), so
+        // the app never needs Apple's tracking (ATT) prompt.
+        packageTraits: {
+          '@capacitor-firebase/analytics': ['AnalyticsWithoutAdIdSupport']
+        },
+        // Avoids a SwiftPM package identity clash with firebase-ios-sdk.
+        packageOptions: {
+          '@capacitor-firebase/analytics': { symlink: true }
+        }
+      }
+    }
   }
 };
 

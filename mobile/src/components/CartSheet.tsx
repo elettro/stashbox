@@ -1,3 +1,4 @@
+import { analytics } from '../lib/analytics';
 import { Browser } from '@capacitor/browser';
 import { cart, formatPrice, sized } from '../lib/shop';
 import { useCart } from '../hooks';
@@ -13,7 +14,10 @@ export function CartSheet({ open, onClose }: { open: boolean; onClose: () => voi
       onClose={onClose}
       footer={
         lines.length > 0 && (
-          <button className="cta cart-checkout" onClick={() => Browser.open({ url: cart.checkoutUrl() })}>
+          <button className="cta cart-checkout" onClick={() => {
+              analytics.event('begin_checkout', { value: total, currency: 'USD', items_count: lines.reduce((n, l) => n + l.qty, 0) });
+              void Browser.open({ url: cart.checkoutUrl() });
+            }}>
             Checkout · {formatPrice(total)}
           </button>
         )

@@ -29,6 +29,9 @@ import { loadPortraitIndex, savedPortraitIndex, type PortraitIndex } from './lib
 import { outbox } from './lib/outbox';
 import { player } from './lib/player';
 import { useOffline, usePlayer } from './hooks';
+import { analytics, radioScreen } from './lib/analytics';
+
+const SCREEN_NAMES: Record<Tab, string> = { radio: 'Radio', search: 'Search', shop: 'Shop', shows: 'Shows', ar: 'AR', library: 'Library' };
 
 type Tab = 'radio' | 'search' | 'shop' | 'shows' | 'ar' | 'library';
 
@@ -54,6 +57,10 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [addSong, setAddSong] = useState<Song | null>(null);
   const [shopRequest, setShopRequest] = useState({ query: '', n: 0 });
+  // Google Analytics screen views. Radio reports Room / All Songs itself (screens/Home.tsx).
+  useEffect(() => {
+    analytics.screen(nowPlayingOpen ? 'Now Playing' : tab === 'radio' ? radioScreen() : SCREEN_NAMES[tab]);
+  }, [tab, nowPlayingOpen]);
   const playerState = usePlayer();
   const offlineState = useOffline();
   const toast = playerState.status !== 'error' ? playerState.error : '';

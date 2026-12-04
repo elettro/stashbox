@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { analytics, songParams } from './analytics';
 import { resumeStep, type ResumeSeek } from './resume';
 import { App } from '@capacitor/app';
 import {
@@ -96,6 +97,7 @@ class Player {
   private listeners = new Set<Listener>();
   private ready: Promise<void> | null = null;
   private tracker = new PlayTracker(async (event: TrackEvent) => {
+    analytics.event('song_play', songParams({ key: event.song_key, title: event.display_title, artist: event.artist }));
     void account.recordPlay({ key: event.song_key, title: event.display_title || '', artist: event.artist || '' }, event.seconds_played);
     await postTrackEvent(event);
   }, Capacitor.getPlatform());

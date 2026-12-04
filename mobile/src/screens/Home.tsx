@@ -3,7 +3,8 @@ import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
 import { Artwork } from '../components/Artwork';
 import { SearchIcon, ShuffleIcon } from '../components/Icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { analytics, setRadioScreen } from '../lib/analytics';
 import { AllSongs, type BrowseStart } from './AllSongs';
 import type { Shelf } from '../lib/catalog';
 import { RecordIcon } from '../components/Icons3';
@@ -25,6 +26,12 @@ export function Home({ songs, onSearch }: { songs: Song[]; onSearch: () => void 
   const [mood, setMood] = useState('');
   // The browser preview can open straight into the Room with ?room in the address.
   const [room, setRoom] = useState(() => typeof location !== 'undefined' && new URLSearchParams(location.search).has('room'));
+
+  const view = room ? 'Room' : browse ? 'All Songs' : 'Radio';
+  useEffect(() => {
+    setRadioScreen(view);
+    analytics.screen(view);
+  }, [view]);
 
   if (room) return <Room songs={songs} onBack={() => setRoom(false)} />;
   if (browse) return <AllSongs songs={songs} start={browse} onBack={() => setBrowse(null)} />;
