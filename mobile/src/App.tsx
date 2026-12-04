@@ -66,27 +66,38 @@ export function App() {
   // and play that song here, in the app's own player, from where the scanner was, with the rest of the catalog after it.
   const songsRef = useRef<Song[]>(songs);
   songsRef.current = songs;
+  // A song from AR (the web scanner's Listen link, or the native scanner's Listen / Playlist): play it here, in the
+  // app's own player, with the rest of the catalog after it. Already playing (the native scanner started it): just open it.
+  const playSongKey = (key: string, startAt = 0) => {
+    const list = songsRef.current;
+    const index = list.findIndex((s) => s.key === key);
+    setTab('radio');
+    if (index < 0) return; // not in this phone's catalog yet: land on Radio
+    setNowPlayingOpen(true);
+    const current = player.snapshot.queue[player.snapshot.index];
+    if (current?.key === key && !startAt) return;
+    void player.playQueue(list, index, startAt);
+  };
+  const openShopFor = (key: string) => {
+    const song = songsRef.current.find((s) => s.key === key);
+    setNowPlayingOpen(false);
+    setShopRequest((r) => ({ query: song ? merchQuery(song) : '', n: r.n + 1 }));
+    setTab('shop');
+  };
+
   useEffect(() => {
     const handle = CapApp.addListener('appUrlOpen', ({ url }) => {
       // Buy on a scanned song: the app's own Shop, searching for that song's merch (as Merch on Now Playing does).
       const shopKey = shopKeyFromLink(url);
       if (shopKey) {
         void Browser.close().catch(() => {});
-        const song = songsRef.current.find((s) => s.key === shopKey);
-        setNowPlayingOpen(false);
-        setShopRequest((r) => ({ query: song ? merchQuery(song) : '', n: r.n + 1 }));
-        setTab('shop');
+        openShopFor(shopKey);
         return;
       }
       const key = songKeyFromLink(url);
       if (!key) return;
       void Browser.close().catch(() => {});
-      const list = songsRef.current;
-      const index = list.findIndex((s) => s.key === key);
-      setTab('radio');
-      if (index < 0) return; // not in this phone's catalog yet: land on Radio
-      setNowPlayingOpen(true);
-      void player.playQueue(list, index, songTimeFromLink(url)); // carries on where the scanner was
+      playSongKey(key, songTimeFromLink(url)); // carries on where the scanner was
     });
     return () => {
       void handle.then((h) => h.remove());
@@ -135,7 +146,7 @@ export function App() {
         ) : tab === 'shows' ? (
           <Shows onSignIn={() => setAuthOpen(true)} />
         ) : tab === 'ar' ? (
-          <AR />
+          <AR songs={songs} onListen={(key) => playSongKey(key)} onShop={openShopFor} />
         ) : error && !songs.length ? (
           <div className="empty-state">
             <h2>Offline</h2>

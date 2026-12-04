@@ -44,7 +44,7 @@
     </dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Multi-Cam uses the camera so you can film Stashbox shows and scan the band's QR code.</string>
+	<string>The camera scans AR covers, and with Multi-Cam it films Stashbox shows and scans the band's QR code. Nothing is recorded unless you film.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Multi-Cam records sound with your video so the band can line up every angle with the music.</string>
 	<key>UILaunchStoryboardName</key>

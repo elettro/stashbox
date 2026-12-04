@@ -26,6 +26,10 @@ on:
         description: 'Turn on the 3D Room (Radio > 3D Room) in this build'
         type: boolean
         default: false
+      arkit:
+        description: 'Native AR camera (ARKit) in the AR tab instead of the web scanner'
+        type: boolean
+        default: false
       notes:
         description: 'What to test (shown in the run summary)'
         type: string
@@ -90,6 +94,7 @@ jobs:
         env:
           VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
           VITE_ROOM: ${{ inputs.room && '1' || '' }}
+          VITE_ARKIT: ${{ inputs.arkit && '1' || '' }}
         run: |
           npm ci
           npm test
@@ -195,12 +200,14 @@ jobs:
         env:
           NOTES: ${{ inputs.notes }}
           MULTICAM: ${{ inputs.multicam }}
+          ARKIT: ${{ inputs.arkit }}
         run: |
           VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
           {
             echo "### Uploaded Stashbox Radio ${VERSION} (${{ github.run_number }}) to App Store Connect"
             echo "It appears in TestFlight after Apple finishes processing (usually 5-30 minutes)."
             echo "- Multi-Cam: ${MULTICAM}"
+            echo "- Native AR (ARKit): ${ARKIT}"
             [ -n "$NOTES" ] && echo "- What to test: ${NOTES}"
           } >> "$GITHUB_STEP_SUMMARY"
 

@@ -20,3 +20,9 @@ export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
  * In review (Dean, 2026-12-04): on in the browser preview, off in app builds unless VITE_ROOM=1.
  */
 export const ROOM_ENABLED = import.meta.env.VITE_ROOM === '1';
+
+/**
+ * Native AR scanner (ARKit) in the AR tab, iPhone only. Off unless the build sets VITE_ARKIT=1 (the iOS TestFlight
+ * workflow's "Native AR" switch), so the web scanner stays the AR tab until Dean approves the native one.
+ */
+export const ARKIT_ENABLED = import.meta.env.VITE_ARKIT === '1';

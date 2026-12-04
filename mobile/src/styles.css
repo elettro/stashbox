@@ -561,3 +561,38 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
   font-size: 13px; font-weight: 800; letter-spacing: 0.04em; color: #ffb02e;
   border: 1px solid rgba(255, 176, 46, 0.5); background: rgba(255, 176, 46, 0.08);
 }
+
+
+/* Native AR camera (ARKit): the camera is native and sits behind the web view, so the page goes see-through. */
+html.ar-camera-on, html.ar-camera-on body, html.ar-camera-on #root, html.ar-camera-on .app { background: transparent !important; }
+html.ar-camera-on .app * { visibility: hidden; }
+html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visible; }
+.ar-camera { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; padding: calc(var(--safe-top) + 8px) 14px calc(var(--safe-bottom) + 14px); color: #fff; pointer-events: none; }
+.ar-camera button, .ar-camera section, .ar-camera__hint { pointer-events: auto; }
+.ar-camera__top { display: flex; justify-content: space-between; align-items: center; }
+.ar-camera__round { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 0; background: rgba(0,0,0,0.5); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.ar-camera__pill { padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.5); color: #fff; font-size: 14px; font-weight: 600; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.ar-camera__hint { align-self: center; margin-top: 10px; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: rgba(0,0,0,0.3); font-size: 13px; color: rgba(255,255,255,0.8); }
+.ar-camera__hint button { border: 0; background: none; color: rgba(255,255,255,0.8); font-size: 18px; line-height: 1; padding: 2px 6px; }
+.ar-camera__middle { flex: 1; display: grid; place-items: center; min-height: 0; }
+.ar-camera__status { text-align: center; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); margin: 0 0 6px; }
+.ar-camera__error { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 20px; border-radius: 18px; background: rgba(0,0,0,0.7); pointer-events: auto; max-width: 320px; }
+.ar-camera__pinned { width: min(72vw, 300px); aspect-ratio: 9 / 16; max-height: 52vh; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.ar-camera__pinned video, .ar-camera__pinned img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ar-camera__bottom { display: grid; gap: 8px; }
+.ar-camera__sheet { display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: rgba(16,16,20,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); max-height: 56vh; overflow: auto; }
+.ar-camera__sheet h2 { margin: 0; font-size: 18px; }
+.ar-camera__sheet p { margin: 0; font-size: 13px; }
+.ar-camera__sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.ar-camera__title { min-width: 0; }
+.ar-camera__title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-camera__x { border: 0; background: rgba(255,255,255,0.12); color: #fff; width: 30px; height: 30px; border-radius: 50%; font-size: 20px; line-height: 1; flex: none; }
+.ar-camera__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ar-camera__buttons .cta { flex: 1 1 auto; justify-content: center; }
+.ar-camera__list { display: grid; gap: 6px; }
+.ar-camera__row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.08); color: #fff; text-align: left; }
+.ar-camera__thumb { width: 44px; height: 44px; border-radius: 8px; flex: none; background: #222 center / cover no-repeat; }
+.ar-camera__txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ar-camera__txt b, .ar-camera__txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-camera__txt small { color: rgba(255,255,255,0.65); }
+.ar-camera__go { font-size: 13px; font-weight: 700; color: var(--accent); flex: none; }
