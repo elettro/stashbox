@@ -22,10 +22,6 @@ on:
         description: 'Turn on Multi-Cam ("Film the show") in this build'
         type: boolean
         default: true
-      room:
-        description: 'Turn on the 3D Room (Radio > 3D Room) in this build'
-        type: boolean
-        default: false
       notes:
         description: 'What to test (shown in the run summary)'
         type: string
@@ -89,7 +85,6 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
-          VITE_ROOM: ${{ inputs.room && '1' || '' }}
         run: |
           npm ci
           npm test
