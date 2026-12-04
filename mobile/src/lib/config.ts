@@ -14,3 +14,9 @@ export const QUALIFY_SECONDS = 10;
  * can carry it while the release build doesn't.
  */
 export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
+
+/**
+ * Native AR scanner (ARKit) in the AR tab, iPhone only. Off unless the build sets VITE_ARKIT=1 (the iOS TestFlight
+ * workflow's "Native AR" switch), so the web scanner stays the AR tab until Dean approves the native one.
+ */
+export const ARKIT_ENABLED = import.meta.env.VITE_ARKIT === '1';
