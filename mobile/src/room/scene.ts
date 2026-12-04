@@ -15,6 +15,7 @@ const PITCH = 1.02;
 const COVER = 0.86;
 const ROW0 = 0.75; // height of the bottom row's center
 const EYE = 2.0;
+const HERO_Y = 1.95; // center of the floating cover, in turntable units (clears the platter)
 const ORBIT_R = 2.3; // the ring around the turntable
 const ART_INDEX = `${SITE_ROOT}/app-data/room-art/index.json`;
 const ART_BASE = `${SITE_ROOT}/app-data/room-art/`;
@@ -423,13 +424,14 @@ export class RoomScene {
     base.add(this.arm);
 
     // the cover of what's playing floats above the turntable
-    const heroGeo = new THREE.PlaneGeometry(0.85, 0.85);
+    // Dean (2026-12-04): the playing song's cover big over the turntable (3x the first version).
+    const heroGeo = new THREE.PlaneGeometry(2.55, 2.55);
     this.hero = new THREE.Mesh(heroGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0 }));
-    this.hero.position.y = 1.35;
+    this.hero.position.y = HERO_Y;
     const glowTex = glowTexture();
     this.heroGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb02e', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.heroGlow.scale.set(2.4, 2.4, 1);
-    this.heroGlow.position.y = 1.35;
+    this.heroGlow.scale.set(6, 6, 1);
+    this.heroGlow.position.y = HERO_Y;
     base.add(this.heroGlow, this.hero);
     this.disposables.push(this.idleLabel, plinthGeo, rimGeo, floorRingGeo, vinyl, discGeo, labelGeo, postGeo, rodGeo, headGeo, heroGeo, glowTex, metal);
   }
@@ -720,7 +722,7 @@ export class RoomScene {
     this.arm.rotation.x = this.playing ? 0.02 : -0.04;
     this.heroShow = damp(this.heroShow, this.currentKey ? 1 : 0, 3, dt);
     this.hero.material.opacity = this.heroShow;
-    this.hero.position.y = 1.35 + Math.sin(t * 1.1) * 0.06;
+    this.hero.position.y = HERO_Y + Math.sin(t * 1.1) * 0.08;
     this.hero.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z) + Math.sin(t * 0.6) * 0.25;
     this.heroGlow.material.opacity = this.heroShow * (this.playing ? 0.45 + 0.1 * Math.sin(t * 3) : 0.25);
     this.beam.material.opacity = 0.05 + (this.playing ? 0.025 * (1 + Math.sin(t * 2)) : 0);
