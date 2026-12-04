@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { coverSpec, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
+
+const trig = (id: string, target: string, actions: any[] = []) => ({ id, name: id, target: { name: target, json: { imagePath: `https://ar.elettro.com/${target}_luminance.jpg` } }, actions });
+
+describe('native AR cover list', () => {
+  it('watches the Radio set first, then every brand the AR addresses scan, once each', () => {
+    expect(scanRefs({ _scan: ['elettro/ar', 'stashbox/radio', 'solarmeister/scan'] })).toEqual(['stashbox/radio', 'elettro/ar', 'solarmeister/scan']);
+    expect(scanRefs({ 'ar.stashbox.com': { brand: 'stashbox', scan: ['neckermann-strom/scan'] }, _scan: ['elettro/ar'] })).toEqual(['stashbox/radio', 'neckermann-strom/scan']);
+    expect(scanRefs({})).toEqual(['stashbox/radio']);
+  });
+
+  it('finds the scanner a QR code points at', () => {
+    const m = { enabled: true, main: 'radio', qrs: { radio: { mode: 'scanner', manifest: 'https://x/set.json' }, web: { mode: 'url', url: 'https://y' } } };
+    expect(resolveEntry(m, '')).toEqual({ kind: 'scanner', manifestUrl: 'https://x/set.json' });
+    expect(resolveEntry(m, 'web').kind).toBe('url');
+    expect(resolveEntry({ enabled: false }, 'radio').kind).toBe('inactive');
+    expect(resolveEntry(m, 'nope').kind).toBe('unknown');
+  });
+
+  it('merges brands, prefixing ids and names, and keeps the first copy of a shared cover', () => {
+    const out = mergeSets([
+      { ref: 'stashbox/radio', set: { triggers: [trig('a', 'cover-a'), trig('b', 'cover-b')] } },
+      { ref: 'elettro/ar', set: { triggers: [trig('c', 'cover-a'), trig('d', 'cover-d')] } }
+    ]);
+    expect(out.map((t) => t.target.name)).toEqual(['stashbox--cover-a', 'stashbox--cover-b', 'elettro--cover-d']);
+    expect(out[2]).toMatchObject({ id: 'elettro--d', brand: 'elettro', ref: 'elettro/ar' });
+    expect(eventRef(out[2])).toEqual({ brand: 'elettro', trigger: 'd' });
+    expect(webScannerUrl(out[2])).toBe('https://ar.elettro.com/elettro/ar');
+  });
+
+  it('points files on any AR host at ar.stashbox.com and leaves other hosts alone', () => {
+    const hosts = new Set(['ar.elettro.com']);
+    expect(localize({ a: ['https://ar.elettro.com/x/y.jpg?v=1', 'https://cdn.example.com/z.mp4'], n: 2 }, hosts)).toEqual({ a: ['https://ar.stashbox.com/x/y.jpg?v=1', 'https://cdn.example.com/z.mp4'], n: 2 });
+  });
+});
+
+describe('native AR actions', () => {
+  const song = { type: 'song', title: 'Palm Trees', artist: 'Stashbox', artwork: 'https://a/art.jpg', clips: ['https://c/1.mp4'], listen: 'https://stashbox.com/radio/?song=palm-trees', buy: 'https://shop' };
+
+  it('reads the Radio song key from Listen', () => {
+    expect(songKeyOf(song)).toBe('palm-trees');
+    expect(songKeyOf({ type: 'song' })).toBe('');
+  });
+
+  it('puts a song clip on the cover with its artwork as the poster', () => {
+    expect(coverSpec(trig('a', 'a', [song]) as unknown as ArTrigger)).toEqual({ kind: 'video', urls: ['https://c/1.mp4'], poster: 'https://a/art.jpg', fit: 'crop' });
+    expect(coverSpec(trig('a', 'a', [{ ...song, clips: [] }]) as unknown as ArTrigger)).toEqual({ kind: 'images', urls: ['https://a/art.jpg'], fit: 'fill' });
+  });
+
+  it('a hand-added video wins over the song, and forms go to the web scanner', () => {
+    const t = trig('a', 'a', [song, { type: 'video', url: 'https://v.mp4', fit: 'float' }, { type: 'link', label: 'Shop', url: 'https://shop.example.com/x' }]) as unknown as ArTrigger;
+    expect(coverSpec(t)).toMatchObject({ kind: 'video', urls: ['https://v.mp4'], fit: 'float' });
+    const s = sortActions(t.actions);
+    expect(s.links).toEqual([{ label: 'Shop', url: 'https://shop.example.com/x?utm_source=ar' }]);
+    expect(sortActions([{ type: 'calculator' }]).webOnly).toMatchObject({ type: 'calculator' });
+  });
+});
+
+describe('scan tip and playlist', () => {
+  it('shows the tip at most 5 times and never after its X', () => {
+    let saved: unknown = null;
+    const seen = [];
+    for (let i = 0; i < 7; i++) {
+      const r = scanHint(saved);
+      seen.push(r.show);
+      saved = JSON.stringify(r.save);
+    }
+    expect(seen).toEqual([true, true, true, true, true, false, false]);
+    expect(scanHint({ shown: 1, closed: true }).show).toBe(false);
+    expect(scanHint('not json').show).toBe(true);
+  });
+
+  it('keeps each song once, newest first', () => {
+    const e = (key: string) => ({ key, title: key, artist: '', artwork: '', at: 0 });
+    expect(rememberSong([e('a'), e('b')], e('b')).map((x) => x.key)).toEqual(['b', 'a']);
+    expect(rememberSong([e('a')], e('b'), 1).map((x) => x.key)).toEqual(['b']);
+  });
+});

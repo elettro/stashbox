@@ -21,6 +21,13 @@ Listeners turn their phone into one of the band's cameras (Shows tab → *Film t
 - **Uploads:** `src/lib/multicam-uploads.ts`. Each clip is copied to `Library/multicam/`, then sent as one signed PUT by `@capgo/capacitor-uploader` (iOS background `URLSession`), so it keeps going with the phone locked. The queue is saved and resumes when the app opens.
 - **Camera roll:** `@capawesome/capacitor-file-picker` (`pickVideos`).
 
+## AR tab: native scanner (iPhone, ARKit)
+
+- **Off unless the build sets `VITE_ARKIT=1`** (the iOS TestFlight workflow's *Native AR* switch). Without it, and always on Android, the AR tab opens the web scanner (`https://ar.stashbox.com/stashbox/radio?app=stashbox`) in the in-app browser.
+- **Same covers as the web scanner.** `src/lib/ar-native.ts` reads `ar.stashbox.com/domains.json`, each brand's `manifest.json` and its cover sets (Stashbox Radio set first, then every brand in `_scan`). Its pure helpers mirror `apps/ar-viewer/src/logic.js` in elettro/elettro-brand-os; keep them in step. New covers need no app update.
+- **Native part:** `ios/App/App/StashboxARPlugin.swift` (registered in `MainViewController.swift`). It downloads each trigger's luminance image (cached in Caches/ar-targets), makes ARKit reference images and runs `ARImageTrackingConfiguration` in an `ARSCNView` behind the see-through web view. Up to 100 covers are watched at once; more take turns every 3 s while none is in view. It draws only what sits on a cover (video, gallery, a song's artwork and VEC clips); `src/screens/ARCamera.tsx` draws the buttons, the scan tip, the Playlist and the panels.
+- Songs play in the app's own player. Forms, the savings calculator, scratch cards and 3D models aren't native yet: those covers show *Open in web AR*.
+
 ## Develop
 
 ```

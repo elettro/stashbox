@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { Browser } from '@capacitor/browser';
 import { AR_SCANNER_URL } from '../lib/ar';
+import { NATIVE_AR } from '../lib/ar-native';
+import type { Song } from '../lib/catalog';
 import { ScanIcon } from '../components/Icons3';
+import { ARCamera } from './ARCamera';
 
 const STEPS = [
   'Tap Open AR camera and allow the camera.',
@@ -8,8 +12,16 @@ const STEPS = [
   'Tap Sound on to hear it. Listen plays the song here in the app, and Playlist keeps every song you scanned.'
 ];
 
-export function AR() {
-  const open = () => Browser.open({ url: AR_SCANNER_URL, presentationStyle: 'fullscreen' });
+interface Props {
+  songs: Song[];
+  onListen: (key: string) => void;
+  onShop: (key: string) => void;
+}
+
+export function AR({ songs, onListen, onShop }: Props) {
+  // iPhone builds with the native scanner (ARKit) open it here; everywhere else the web scanner opens in the in-app browser.
+  const [camera, setCamera] = useState(false);
+  const open = () => (NATIVE_AR ? setCamera(true) : void Browser.open({ url: AR_SCANNER_URL, presentationStyle: 'fullscreen' }));
   return (
     <div className="screen ar">
       <h1 className="screen__title">AR</h1>
@@ -27,6 +39,14 @@ export function AR() {
       <p className="ar__note muted">
         Works with every AR cover from Stashbox, Elettro, SolarMeister and Neckermann Strom. Your camera stays on your phone. Nothing is recorded.
       </p>
+      {camera && (
+        <ARCamera
+          songs={songs}
+          onClose={() => setCamera(false)}
+          onListen={(key) => { setCamera(false); onListen(key); }}
+          onShop={(key) => { setCamera(false); onShop(key); }}
+        />
+      )}
     </div>
   );
 }
