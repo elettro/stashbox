@@ -94,3 +94,21 @@ describe('scan tip and playlist', () => {
     expect(rememberSong([e('a')], e('b'), 1).map((x) => x.key)).toEqual(['b']);
   });
 });
+
+describe('3D models and scratch cards are native', () => {
+  it('puts a built-in model on the cover and keeps forms and the calculator for the web', () => {
+    const t = trig('m', 'm', [{ type: 'model', builtin: 'solarpanel', scale: 1.2 }, { type: 'link', label: 'Listen', url: 'https://x.com' }]) as unknown as ArTrigger;
+    expect(coverSpec(t)).toEqual({ kind: 'model', urls: [], builtin: 'solarpanel', scale: 1.2 });
+    expect(coverSpec(trig('v', 'v', [{ type: 'model' }]) as unknown as ArTrigger)).toMatchObject({ kind: 'model', builtin: 'vinyl' });
+    expect(sortActions([{ type: 'scratch', prize: '5%' }])).toMatchObject({ scratch: { prize: '5%' }, webOnly: null });
+    expect(sortActions([{ type: 'form' }]).webOnly).toMatchObject({ type: 'form' });
+  });
+
+  it('counts the rubbed-off share of the scratch layer', async () => {
+    const { clearedShare } = await import('../src/components/ScratchCard');
+    const data = new Uint8ClampedArray(64 * 4).fill(255);
+    expect(clearedShare(data)).toBe(0);
+    for (let i = 3; i < data.length / 2; i += 4) data[i] = 0;
+    expect(clearedShare(data)).toBe(0.5);
+  });
+});

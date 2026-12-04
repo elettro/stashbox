@@ -24,6 +24,7 @@ import {
 } from '../lib/ar-native';
 import { CloseIcon } from '../components/Icons2';
 import { SwipeRow } from '../components/SwipeRow';
+import { ScratchCard } from '../components/ScratchCard';
 
 /** How long a cover may be out of view before what it was playing moves to a card on the screen. */
 const PIN_DELAY_MS = 600;
@@ -196,7 +197,7 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
   const songKey = s ? songKeyOf(s.song) : '';
   const inCatalog = !!songKey && songs.some((x) => x.key === songKey);
   const songOn = !!songKey && playerState.queue[playerState.index]?.key === songKey && playerState.status === 'playing';
-  const webOnly = s ? !!(s.webOnly || (s.model && !s.video && !s.gallery && !s.song)) : false;
+  const webOnly = s ? !!s.webOnly : false;
 
   return (
     <div className="ar-camera">
@@ -225,7 +226,7 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
             <button type="button" className="cta" onClick={() => void Browser.open({ url: AR_SCANNER_URL, presentationStyle: 'fullscreen' })}>Use the web scanner</button>
           </div>
         )}
-        {active && pinned && spec && (
+        {active && pinned && spec && spec.kind !== 'model' && (
           <div className="ar-camera__pinned">
             {spec.kind === 'video' ? (
               <video
@@ -274,11 +275,12 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
           <section className="ar-camera__sheet">
             <div className="ar-camera__sheet-head">
               <div className="ar-camera__title">
-                <h2>{s.card?.title || s.song?.title || active.name}</h2>
-                {(s.card?.subtitle || s.song?.artist) && <p className="muted">{s.card?.subtitle || s.song?.artist}</p>}
+                <h2>{s.card?.title || s.scratch?.title || s.song?.title || active.name}</h2>
+                {(s.card?.subtitle || s.scratch?.subtitle || s.song?.artist) && <p className="muted">{s.card?.subtitle || s.scratch?.subtitle || s.song?.artist}</p>}
               </div>
               <button type="button" className="ar-camera__x" aria-label="Close" onClick={dismiss}>×</button>
             </div>
+            {s.scratch && <ScratchCard s={s.scratch} onOpen={(url) => openUrl(withUtm(url))} />}
             {s.card?.items?.length ? (
               <div className="ar-camera__list">
                 {s.card.items.map((it, i) => (
