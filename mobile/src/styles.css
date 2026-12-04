@@ -20,7 +20,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body, #root { height: 100%; margin: 0; }
+html, body, #root { height: 100%; margin: 0; width: 100%; overflow-x: hidden; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -36,9 +36,11 @@ button:disabled { opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, p { margin: 0; }
 
-.app { height: 100%; display: flex; flex-direction: column; }
+.app { height: 100%; width: 100%; max-width: 100vw; display: flex; flex-direction: column; overflow: hidden; }
 .app__content {
   flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-top: var(--safe-top);
@@ -51,7 +53,7 @@ h1, h2, p { margin: 0; }
 .muted { color: var(--muted); }
 .notice { color: var(--muted); padding: 16px 0; text-align: center; }
 
-.hero { padding: 24px 0 8px; display: grid; gap: 12px; }
+.hero { padding: 24px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .hero h1 { font-family: var(--font-display); font-size: 34px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; }
 .cta {
   justify-self: start;
@@ -556,8 +558,12 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
   padding: 8px 14px; border-radius: 999px; font-size: 13px; color: #fff; text-align: center;
   background: rgba(20, 16, 30, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none;
 }
-.hero__actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
-.hero__actions .cta { justify-self: stretch; justify-content: center; padding-left: 18px; padding-right: 18px; white-space: nowrap; }
+.hero__actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.hero__actions .cta {
+  justify-self: stretch; justify-content: center; min-width: 0; gap: 6px;
+  padding: 14px 8px; white-space: nowrap; font-size: clamp(14px, 4.1vw, 17px);
+}
+.hero__actions .cta svg { flex: none; width: 18px; height: 18px; }
 .cta--records { background: #22c55e; color: #04140a; box-shadow: 0 0 18px rgba(34, 197, 94, 0.35); }
 
 /* Native AR camera (ARKit): the camera is native and sits behind the web view, so the page goes see-through. */
