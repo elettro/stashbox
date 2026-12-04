@@ -6,6 +6,7 @@ import { player } from '../lib/player';
 import { usePlayer } from '../hooks';
 import { AR_SCANNER_URL } from '../lib/ar';
 import {
+  alwaysWatched,
   coverSpec,
   loadCovers,
   scanHintStore,
@@ -146,7 +147,10 @@ export function ARCamera({ songs, onClose, onListen, onShop }: Props) {
           }),
           StashboxAR.addListener('error', ({ message }) => setMessage(message))
         );
-        await StashboxAR.start({ targets: loaded.triggers.map((t) => ({ name: t.target.name, image: String(t.target.json.imagePath) })) });
+        await StashboxAR.start({
+          targets: loaded.triggers.map((t) => ({ name: t.target.name, image: String(t.target.json.imagePath) })),
+          always: alwaysWatched(loaded.triggers)
+        });
         if (cancelled) return;
         setPhase('scanning');
         setHint(scanHintStore.take());

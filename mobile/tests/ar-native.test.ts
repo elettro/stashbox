@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverSpec, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
+import { alwaysWatched, coverSpec, eventRef, localize, mergeSets, rememberSong, resolveEntry, scanHint, scanRefs, songKeyOf, sortActions, webScannerUrl, type ArTrigger } from '../src/lib/ar-native';
 
 const trig = (id: string, target: string, actions: any[] = []) => ({ id, name: id, target: { name: target, json: { imagePath: `https://ar.elettro.com/${target}_luminance.jpg` } }, actions });
 
@@ -27,6 +27,7 @@ describe('native AR cover list', () => {
     expect(out[2]).toMatchObject({ id: 'elettro--d', brand: 'elettro', ref: 'elettro/ar' });
     expect(eventRef(out[2])).toEqual({ brand: 'elettro', trigger: 'd' });
     expect(webScannerUrl(out[2])).toBe('https://ar.elettro.com/elettro/ar');
+    expect(alwaysWatched(out)).toEqual(['elettro--cover-d']);
   });
 
   it('points files on any AR host at ar.stashbox.com and leaves other hosts alone', () => {

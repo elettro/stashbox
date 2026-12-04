@@ -356,11 +356,19 @@ export function trackScan(covers: ArCovers, t: ArTrigger, kind: 'scan' | 'tap'):
   void fetch(covers.statsApi + '/event', { method: 'POST', body: JSON.stringify({ ...ref, kind }), mode: 'no-cors', keepalive: true }).catch(() => {});
 }
 
+/**
+ * Covers ARKit watches all the time. Past 100 covers the rest take turns, so the other brands' few covers (the demo
+ * covers on elettro.com/ar: Elettro, SolarMeister, Neckermann Strom) stay in every turn and the long Radio list rotates.
+ */
+export function alwaysWatched(triggers: ArTrigger[]): string[] {
+  return triggers.filter((t) => t.ref !== OWN_SCAN).map((t) => t.target.name);
+}
+
 // ---------- the native plugin (ios/App/App/StashboxARPlugin.swift) ----------
 
 export interface StashboxARPlugin {
   isSupported(): Promise<{ supported: boolean }>;
-  start(options: { targets: { name: string; image: string }[]; groupSize?: number; maxTracked?: number }): Promise<{ count: number; skipped: number; groups: number }>;
+  start(options: { targets: { name: string; image: string }[]; groupSize?: number; maxTracked?: number; always?: string[] }): Promise<{ count: number; skipped: number; groups: number }>;
   stop(): Promise<void>;
   showOnCover(options: {
     name: string;
