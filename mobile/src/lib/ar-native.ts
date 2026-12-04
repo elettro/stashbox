@@ -38,6 +38,24 @@ export interface ArAction {
   listen?: string;
   buy?: string;
   items?: { kind: string; label: string; url: string; price?: string; cta?: string; image?: string }[];
+  /** model: "vinyl" | "solarpanel" */
+  builtin?: string;
+  /** scratch card */
+  prize?: string;
+  code?: string;
+  hint?: string;
+  coverText?: string;
+  doneText?: string;
+  note?: string;
+  accent?: string;
+  /** scratch card: {label, url}; savings calculator: the button text */
+  cta?: { label: string; url: string } | string;
+  /** savings calculator (SolarMeister): yearly use slider, assumptions, 1-3 systems, label overrides */
+  kwh?: { min: number; max: number; step: number; value: number };
+  pricePerKwh?: number;
+  yieldPerKwp?: number;
+  systems?: { label: string; sub?: string; kwp: number; selfUse: number; price: number; url?: string }[];
+  labels?: Record<string, string | undefined>;
 }
 
 export interface ArTrigger {
@@ -145,7 +163,9 @@ export interface SortedActions {
   model: ArAction | null;
   card: ArAction | null;
   song: ArAction | null;
-  /** Forms, the savings calculator and scratch cards: the app opens these covers in the web scanner. */
+  scratch: ArAction | null;
+  calculator: ArAction | null;
+  /** Forms: the app opens these covers in the web scanner. */
   webOnly: ArAction | null;
   links: { label: string; url: string }[];
 }
@@ -159,7 +179,9 @@ export function sortActions(actions: ArAction[] | undefined): SortedActions {
     model: first('model'),
     card: first('card'),
     song: first('song'),
-    webOnly: first('form') || first('calculator') || first('scratch'),
+    scratch: first('scratch'),
+    calculator: first('calculator'),
+    webOnly: first('form'),
     links: list.filter((a) => a.type === 'link' && a.url).map((a) => ({ label: a.label || 'Open', url: withUtm(a.url!) }))
   };
 }
@@ -187,7 +209,9 @@ export function songKeyOf(song: ArAction | null | undefined): string {
 
 /** What goes on the cover itself (drawn natively), or null when nothing does. */
 export interface CoverSpec {
-  kind: 'video' | 'images';
+  kind: 'video' | 'images' | 'model';
+  /** model: the built-in 3D shape */
+  builtin?: string;
   urls: string[];
   poster?: string;
   seconds?: number;
@@ -199,6 +223,7 @@ export interface CoverSpec {
 /** Shuffles a song's clips, so call it once per cover found, not on every render. */
 export function coverSpec(t: ArTrigger): CoverSpec | null {
   const s = sortActions(t.actions);
+  if (s.model && !s.video && !s.gallery) return { kind: 'model', urls: [], builtin: s.model.builtin || 'vinyl', scale: s.model.scale || 1 };
   if (s.video && s.video.url) return { kind: 'video', urls: [s.video.url], fit: s.video.fit || 'crop', scale: s.video.scale || 1, loop: s.video.loop !== false };
   if (s.gallery && s.gallery.images?.length) return { kind: 'images', urls: s.gallery.images, seconds: s.gallery.seconds || 3, fit: 'fill', scale: s.gallery.scale || 1 };
   if (s.song) {
@@ -218,7 +243,7 @@ function shuffled<T>(list: T[]): T[] {
   return a;
 }
 
-/** The web scanner for covers the app doesn't do natively yet (forms, calculator, scratch cards, 3D models). */
+/** The web scanner for covers the app doesn't do natively yet (forms). */
 export function webScannerUrl(t: ArTrigger): string {
   return `${SHARED_AR_ORIGIN}/${t.ref}`;
 }
@@ -389,7 +414,8 @@ export interface StashboxARPlugin {
   stop(): Promise<void>;
   showOnCover(options: {
     name: string;
-    kind: 'video' | 'images';
+    kind: 'video' | 'images' | 'model';
+    builtin?: string;
     urls: string[];
     poster?: string;
     seconds?: number;
@@ -410,3 +436,13 @@ export const StashboxAR = registerPlugin<StashboxARPlugin>('StashboxAR');
 
 /** The native scanner runs only in iPhone builds that turned it on; everywhere else the AR tab opens the web scanner. */
 export const NATIVE_AR = ARKIT_ENABLED && Capacitor.getPlatform() === 'ios';
+
+/**
+ * The savings estimate behind the calculator (same as the web scanner's logic.js savings): a system of `kwp` kWp makes
+ * kwp * yieldPerKwp kWh a year; `selfUse` of that is used in the house, capped by what the house uses at all.
+ */
+export function savings({ use, kwp, selfUse, yieldPerKwp, pricePerKwh, price }: { use: number; kwp: number; selfUse: number; yieldPerKwp: number; pricePerKwh: number; price: number }): { perYear: number; years: number | null } {
+  const made = kwp * yieldPerKwp * selfUse;
+  const perYear = Math.min(made, use) * pricePerKwh;
+  return { perYear, years: perYear > 0 ? price / perYear : null };
+}

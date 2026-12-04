@@ -115,14 +115,15 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
         }
     }
 
-    /// name, kind: "video" | "images", urls: [String], poster?: String, seconds?: number (gallery), fit?: "crop" | "fill" | "float",
+    /// name, kind: "video" | "images" | "model" (builtin: "vinyl" | "solarpanel"), urls: [String], poster?: String, seconds?: number (gallery), fit?: "crop" | "fill" | "float",
     /// placement?: { x, y, s }, scale?: number, muted?: bool (default true), loop?: bool (default true)
     @objc func showOnCover(_ call: CAPPluginCall) {
         guard let name = call.getString("name") else { call.reject("name is required"); return }
         let urls = (call.getArray("urls", String.self) ?? []).compactMap { URL(string: $0) }.filter { $0.scheme == "https" }
         let placement = call.getObject("placement") ?? [:]
         let spec = CoverOverlay.Spec(
-            kind: call.getString("kind") == "video" ? .video : .images,
+            kind: call.getString("kind") == "video" ? .video : call.getString("kind") == "model" ? .model : .images,
+            builtin: call.getString("builtin") ?? "",
             urls: urls,
             poster: call.getString("poster").flatMap { URL(string: $0) },
             seconds: max(0.5, call.getDouble("seconds") ?? 3),
@@ -187,6 +188,7 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.isUserInteractionEnabled = false
         view.automaticallyUpdatesLighting = false
+        view.autoenablesDefaultLighting = true // the 3D models (videos and pictures use unlit materials)
         view.rendersContinuously = true
         view.delegate = self
         view.scene = SCNScene()
@@ -347,6 +349,12 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
     }
 
     private func setTracked(_ name: String, _ isTracked: Bool) {
+        // A 3D model stays in view when its cover leaves the frame (like the web scanner), floating in front of the
+        // camera until the cover is back or the X closes it.
+        if let overlay = overlays[name], overlay.isModel {
+            if isTracked, let cover = anchorNodes[name] { overlay.attach(to: cover) }
+            else if !isTracked, let camera = sceneView?.pointOfView { overlay.pin(to: camera, coverHeight: Self.assumedHeightMeters) }
+        }
         if isTracked {
             if tracked.insert(name).inserted {
                 if tracked.count == 1 { focused = name }
@@ -400,9 +408,10 @@ public class StashboxARPlugin: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate {
 /// What plays on one cover: a muted video (or a list of clips, one after another) or a set of pictures that take turns.
 /// The poster (a song's artwork) shows until the first clip plays, and stays if none can.
 final class CoverOverlay {
-    enum Kind { case video, images }
+    enum Kind { case video, images, model }
     struct Spec {
         let kind: Kind
+        let builtin: String
         let urls: [URL]
         let poster: URL?
         let seconds: Double
@@ -433,6 +442,13 @@ final class CoverOverlay {
         material.diffuse.wrapS = .clamp
         material.diffuse.wrapT = .clamp
         plane.materials = [material]
+        if spec.kind == .model {
+            node = CoverModels.make(spec.builtin)
+            node.position = SCNVector3(Float(spec.x), Float(spec.y), 0.3)
+            let k = Float(spec.s > 0 ? spec.s : 1)
+            node.scale = SCNVector3(k, k, k)
+            return
+        }
         node = SCNNode(geometry: plane)
         node.position = SCNVector3(Float(spec.x), Float(spec.y), 0.01)
         layout(aspect: 1)
@@ -440,9 +456,27 @@ final class CoverOverlay {
         if spec.kind == .video { startVideo() } else { startImages() }
     }
 
+    var isModel: Bool { spec.kind == .model }
+
+    /// A 3D model off its cover: in front of the camera, a little smaller. `coverHeight` turns cover units into metres
+    /// (the cover node is scaled by the target's height; the camera node is not).
+    func pin(to camera: SCNNode, coverHeight: CGFloat) {
+        guard !removed, isModel else { return }
+        node.removeFromParentNode()
+        let k = Float(spec.s > 0 ? spec.s : 1) * Float(coverHeight) * 0.85
+        node.scale = SCNVector3(k, k, k)
+        node.position = SCNVector3(0, -0.03, -0.55)
+        camera.addChildNode(node)
+    }
+
     func attach(to parent: SCNNode) {
         guard !removed else { return }
         node.removeFromParentNode()
+        if isModel {
+            let k = Float(spec.s > 0 ? spec.s : 1)
+            node.scale = SCNVector3(k, k, k)
+            node.position = SCNVector3(Float(spec.x), Float(spec.y), 0.3)
+        }
         parent.addChildNode(node)
         player?.play()
     }
@@ -565,5 +599,112 @@ final class CoverOverlay {
             let img = data.flatMap { UIImage(data: $0) }
             DispatchQueue.main.async { done(img) }
         }.resume()
+    }
+}
+
+
+/// The built-in 3D shapes the web scanner draws (apps/ar-viewer viewer.js modelPart), in cover units: a record that
+/// turns slowly, and a solar panel that sways. Same sizes and colours as the web, so a cover looks the same in both.
+enum CoverModels {
+    static func make(_ builtin: String) -> SCNNode {
+        builtin == "solarpanel" ? solarPanel() : vinyl()
+    }
+
+    private static func material(_ hex: UInt32, metal: Bool = false) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .blinn
+        m.diffuse.contents = UIColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        m.specular.contents = UIColor(white: metal ? 0.8 : 0.3, alpha: 1)
+        m.shininess = metal ? 0.8 : 0.3
+        m.isDoubleSided = true
+        return m
+    }
+
+    private static func part(_ geometry: SCNGeometry, _ hex: UInt32, y: Float = 0, metal: Bool = false) -> SCNNode {
+        geometry.materials = [material(hex, metal: metal)]
+        let n = SCNNode(geometry: geometry)
+        n.position.y = y
+        return n
+    }
+
+    /// A black record with grooves, a red label and a yellow ring, tilted towards the viewer and turning.
+    static func vinyl() -> SCNNode {
+        let spin = SCNNode()
+        let disc = SCNCylinder(radius: 0.44, height: 0.03); disc.radialSegmentCount = 64
+        spin.addChildNode(part(disc, 0x0b0b0d, metal: true))
+        for r in [0.2, 0.26, 0.32, 0.38] as [CGFloat] {
+            let groove = SCNTube(innerRadius: r, outerRadius: r + 0.006, height: 0.002); groove.radialSegmentCount = 64
+            spin.addChildNode(part(groove, 0x26262c, y: 0.0165))
+        }
+        let label = SCNCylinder(radius: 0.15, height: 0.036); label.radialSegmentCount = 48
+        spin.addChildNode(part(label, 0xc8322a))
+        let ring = SCNTube(innerRadius: 0.06, outerRadius: 0.1, height: 0.002); ring.radialSegmentCount = 48
+        spin.addChildNode(part(ring, 0xffd21f, y: 0.0195))
+        spin.addChildNode(part(SCNCylinder(radius: 0.014, height: 0.045), 0x050507))
+        spin.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: Double.pi * 2 / 1.1)))
+        let face = SCNNode() // the record's flat side towards the viewer
+        face.eulerAngles.x = .pi / 2
+        face.addChildNode(spin)
+        let group = SCNNode()
+        group.eulerAngles.x = -14 * .pi / 180
+        group.addChildNode(face)
+        return group
+    }
+
+    /// A silver-framed panel with blue cells that sways gently from side to side.
+    static func solarPanel() -> SCNNode {
+        let sway = SCNNode()
+        let frame = SCNBox(width: 0.74, height: 1.14, length: 0.045, chamferRadius: 0.004)
+        sway.addChildNode(part(frame, 0xaeb4bd, metal: true))
+        let glass = SCNPlane(width: 0.68, height: 1.08)
+        let m = SCNMaterial()
+        m.lightingModel = .blinn
+        m.diffuse.contents = cells()
+        m.specular.contents = UIColor(white: 0.6, alpha: 1)
+        m.shininess = 0.7
+        glass.materials = [m]
+        let g = SCNNode(geometry: glass)
+        g.position.z = 0.024
+        sway.addChildNode(g)
+        sway.eulerAngles.y = 18 * .pi / 180
+        let d = 22 * CGFloat.pi / 180
+        let half = SCNAction.rotateBy(x: 0, y: d, z: 0, duration: 2.2); half.timingMode = .easeInEaseOut
+        let back = SCNAction.rotateBy(x: 0, y: -d, z: 0, duration: 2.2); back.timingMode = .easeInEaseOut
+        sway.runAction(.repeatForever(.sequence([half, back, back, half])))
+        let group = SCNNode()
+        group.eulerAngles.x = -8 * .pi / 180
+        group.addChildNode(sway)
+        return group
+    }
+
+    /// 6 x 10 blue cells with silver gaps and three bus lines each, like the web's canvas.
+    private static func cells() -> UIImage {
+        let size = CGSize(width: 384, height: 640)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            UIColor(red: 0xc9 / 255, green: 0xce / 255, blue: 0xd6 / 255, alpha: 1).setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            let cols = 6, rows = 10
+            let w = size.width / CGFloat(cols), h = size.height / CGFloat(rows)
+            let colors = [UIColor(red: 0x12 / 255, green: 0x30 / 255, blue: 0x6a / 255, alpha: 1).cgColor,
+                          UIColor(red: 0x07 / 255, green: 0x16 / 255, blue: 0x34 / 255, alpha: 1).cgColor] as CFArray
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
+            for r in 0 ..< rows {
+                for q in 0 ..< cols {
+                    let cell = CGRect(x: CGFloat(q) * w + 2, y: CGFloat(r) * h + 2, width: w - 4, height: h - 4)
+                    c.saveGState()
+                    c.clip(to: cell)
+                    c.drawLinearGradient(gradient, start: cell.origin, end: CGPoint(x: cell.maxX, y: cell.maxY), options: [])
+                    c.restoreGState()
+                    c.setStrokeColor(UIColor(red: 190 / 255, green: 200 / 255, blue: 222 / 255, alpha: 0.55).cgColor)
+                    c.setLineWidth(1)
+                    for b in 1 ... 3 {
+                        let bx = cell.minX + cell.width * CGFloat(b) / 4
+                        c.move(to: CGPoint(x: bx, y: cell.minY)); c.addLine(to: CGPoint(x: bx, y: cell.maxY))
+                    }
+                    c.strokePath()
+                }
+            }
+        }
     }
 }
