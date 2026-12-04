@@ -432,6 +432,11 @@ final class CoverOverlay {
     private var observers: [NSObjectProtocol] = []
     private var statusObservation: NSKeyValueObservation?
     private var removed = false
+    /// A phone video is often stored sideways with a rotation flag (preferredTransform). AVPlayer on a SceneKit material
+    /// draws the stored frames and ignores the flag, so the flag is applied to the texture here, and the display shape
+    /// (after rotation) drives the layout.
+    private var orient = SCNMatrix4Identity
+    private var displayAspect: CGFloat = 0
 
     init(spec: Spec) {
         self.spec = spec
@@ -503,19 +508,45 @@ final class CoverOverlay {
         if spec.fit == "float" {
             plane.width = 1.6 * a * s; plane.height = 1.6 * s
             node.position.z = 0.02
-            material.diffuse.contentsTransform = SCNMatrix4Identity
+            material.diffuse.contentsTransform = textureOrient
             return
         }
         plane.width = s; plane.height = s
         if spec.fit == "fill" {
-            material.diffuse.contentsTransform = SCNMatrix4Identity
+            material.diffuse.contentsTransform = textureOrient
             return
         }
         // crop: show the middle square of the picture
         let (rx, ry, ox, oy): (Float, Float, Float, Float) = a < 1
             ? (1, Float(a), 0, Float((1 - a) / 2))
             : (Float(1 / a), 1, Float((1 - 1 / a) / 2), 0)
-        material.diffuse.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(rx, ry, 1), SCNMatrix4MakeTranslation(ox, oy, 0))
+        material.diffuse.contentsTransform = SCNMatrix4Mult(SCNMatrix4Mult(SCNMatrix4MakeScale(rx, ry, 1), SCNMatrix4MakeTranslation(ox, oy, 0)), textureOrient)
+    }
+
+    /// The rotation flag, only while the material shows the video (a still poster is already upright).
+    private var textureOrient: SCNMatrix4 {
+        (plane.firstMaterial?.diffuse.contents as? AVPlayer) != nil ? orient : SCNMatrix4Identity
+    }
+
+    /// Maps display texture coordinates (0-1, y down) to stored-frame coordinates for a track's preferredTransform.
+    static func orientation(natural: CGSize, transform: CGAffineTransform) -> (matrix: SCNMatrix4, aspect: CGFloat)? {
+        let w = abs(natural.width), h = abs(natural.height)
+        guard w > 0, h > 0 else { return nil }
+        let shown = CGRect(origin: .zero, size: natural).applying(transform)
+        let dw = abs(shown.width), dh = abs(shown.height)
+        guard dw > 0, dh > 0 else { return nil }
+        if transform.a == 1 && transform.b == 0 && transform.c == 0 && transform.d == 1 { return (SCNMatrix4Identity, w / h) }
+        // display unit -> display pixels (from the transformed rect's origin) -> stored pixels -> stored unit
+        let m = CGAffineTransform(scaleX: dw, y: dh)
+            .concatenating(CGAffineTransform(translationX: shown.minX, y: shown.minY))
+            .concatenating(transform.inverted())
+            .concatenating(CGAffineTransform(scaleX: 1 / w, y: 1 / h))
+        let matrix = SCNMatrix4(
+            m11: Float(m.a), m12: Float(m.b), m13: 0, m14: 0,
+            m21: Float(m.c), m22: Float(m.d), m23: 0, m24: 0,
+            m31: 0, m32: 0, m33: 1, m34: 0,
+            m41: Float(m.tx), m42: Float(m.ty), m43: 0, m44: 1)
+        return (matrix, dw / dh)
     }
 
     private func showStill(_ image: UIImage?) {
@@ -549,7 +580,7 @@ final class CoverOverlay {
                 self.failures = 0
                 let size = p.currentItem?.presentationSize ?? .zero
                 self.plane.firstMaterial?.diffuse.contents = p
-                self.layout(aspect: size.height > 0 ? size.width / size.height : 1)
+                self.layout(aspect: self.displayAspect > 0 ? self.displayAspect : (size.height > 0 ? size.width / size.height : 1))
             }
         }
         playClip(0)
@@ -559,8 +590,21 @@ final class CoverOverlay {
         guard let player = player, !removed else { return }
         clipIndex = i
         let item = AVPlayerItem(url: spec.urls[i])
+        orient = SCNMatrix4Identity
+        displayAspect = 0
         player.replaceCurrentItem(with: item)
         player.play()
+        Task { [weak self] in
+            guard let track = try? await item.asset.loadTracks(withMediaType: .video).first,
+                  let loaded = try? await track.load(.naturalSize, .preferredTransform),
+                  let o = CoverOverlay.orientation(natural: loaded.0, transform: loaded.1) else { return }
+            await MainActor.run {
+                guard let self = self, !self.removed, item === self.player?.currentItem else { return }
+                self.orient = o.matrix
+                self.displayAspect = o.aspect
+                self.relayoutVideo()
+            }
+        }
         // A clip that can't load: try the next one (the poster stays when none can play).
         var itemObservation: NSKeyValueObservation?
         itemObservation = item.observe(\.status, options: [.new]) { [weak self] it, _ in
@@ -568,6 +612,11 @@ final class CoverOverlay {
             itemObservation?.invalidate()
             DispatchQueue.main.async { if it === self?.player?.currentItem { self?.clipFailed() } }
         }
+    }
+
+    private func relayoutVideo() {
+        guard (plane.firstMaterial?.diffuse.contents as? AVPlayer) != nil else { return }
+        layout(aspect: displayAspect > 0 ? displayAspect : 1)
     }
 
     private func clipFailed() {
