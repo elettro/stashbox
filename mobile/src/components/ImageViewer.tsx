@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { outsideContained } from '../lib/gestures';
 import { ZoomArea } from './ZoomArea';
 import { CloseIcon } from './Icons2';
+import { useBackHandler } from '../lib/back';
 
 /**
  * Full-screen picture viewer: pinch to zoom, drag to look around, double-tap to zoom in or out.
@@ -14,6 +15,7 @@ export function ImageViewer({ images, start = 0, title, onClose }: { images: str
   const many = images.length > 1;
   const step = (d: number) => setIndex((i) => (i + d + images.length) % images.length);
   const img = useRef<HTMLImageElement>(null);
+  useBackHandler(true, onClose);
   return createPortal(
     <div className="flyer-viewer" role="dialog" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="flyer-viewer__bar">

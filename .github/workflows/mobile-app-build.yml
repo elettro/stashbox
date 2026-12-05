@@ -60,6 +60,14 @@ jobs:
       - name: Build APK
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon
+      # The Play build (unsigned here; the "Android release" workflow signs it), so release-only checks run on every PR.
+      - name: Build the release App Bundle (unsigned)
+        working-directory: mobile/android
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          echo "Permissions in the release manifest:"
+          M=$(find app/build/intermediates -path '*merged_manifest*' -name AndroidManifest.xml | grep -i release | head -1)
+          [ -n "$M" ] && grep -o 'uses-permission[^/]*' "$M" || true
       - uses: actions/upload-artifact@v4
         with:
           name: stashbox-radio-android-debug

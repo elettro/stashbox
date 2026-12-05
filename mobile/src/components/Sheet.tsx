@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackHandler } from '../lib/back';
 
 /** A bottom sheet over the app, closed by the backdrop or the Close button. */
 /**
@@ -20,6 +21,7 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  useBackHandler(open, onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
