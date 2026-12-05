@@ -2,7 +2,8 @@ name: Android release
 
 # Builds the Stashbox Radio Android app (com.stashbox.radio) as a signed App Bundle (.aab) for Google Play.
 # Run it from the Actions tab ("Run workflow"). The bundle is attached to the run as "stashbox-radio-android-aab";
-# upload it in Play Console (Test and release > a track > Create new release). Version codes come from the run
+# upload it in Play Console (Test and release > a track > Create new release). It also attaches a signed
+# test .apk you can install straight on an Android phone. Version codes come from the run
 # number, so every bundle is unique; the version name matches the iPhone app's.
 #
 # Needs these repository secrets (Settings > Secrets and variables > Actions):
@@ -129,8 +130,14 @@ jobs:
           AAB=app/build/outputs/bundle/release/app-release.aab
           # Refuse to hand over an unsigned bundle: Play rejects it.
           jarsigner -verify "$AAB" | grep -q 'jar verified' || { echo "::error::The bundle isn't signed."; exit 1; }
-          mkdir -p "$RUNNER_TEMP/out"
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/apk"
           cp "$AAB" "$RUNNER_TEMP/out/stashbox-radio-${VERSION_NAME}-${VERSION_CODE}.aab"
+          # A test copy to install straight on a phone (sideload), signed with the same upload key.
+          ./gradlew assembleRelease --no-daemon -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify "$APK" || { echo "::error::The test APK isn't signed."; exit 1; }
+          cp "$APK" "$RUNNER_TEMP/apk/stashbox-radio-${VERSION_NAME}-${VERSION_CODE}.apk"
+          echo "APK_NAME=stashbox-radio-${VERSION_NAME}-${VERSION_CODE}.apk" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         if: steps.secrets.outputs.ready == 'true'
@@ -138,6 +145,25 @@ jobs:
           name: stashbox-radio-android-aab
           path: ${{ runner.temp }}/out/*.aab
           retention-days: 30
+
+      # The phone test copy as a plain .apk (no zip), so it opens straight from a phone's Downloads.
+      - name: Upload the test APK (unzipped)
+        id: apk_plain
+        if: steps.secrets.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/apk/*.apk
+          archive: false
+          retention-days: 14
+
+      - name: Upload the test APK (zipped, if the plain upload isn't available)
+        if: steps.secrets.outputs.ready == 'true' && steps.apk_plain.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stashbox-radio-android-test-apk
+          path: ${{ runner.temp }}/apk/*.apk
+          retention-days: 14
 
       - name: Check the Play upload secret
         id: play
@@ -174,6 +200,7 @@ jobs:
           {
             echo "### Stashbox Radio for Android ${VERSION_NAME} (${VERSION_CODE})"
             echo "Download **stashbox-radio-android-aab** below and upload it in Play Console, or find it as a draft on the ${TRACK} track if this run sent it."
+            echo "To try it on a phone now: download **${APK_NAME}** below on the phone and install it (allow installs from your browser when Android asks)."
             echo "- Multi-Cam: ${MULTICAM}"
             echo "- AR tab: web scanner (ar.stashbox.com); the native ARKit camera is iPhone only"
             if [ -n "$NOTES" ]; then echo "- Notes: ${NOTES}"; fi
