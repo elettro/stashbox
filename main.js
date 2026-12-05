@@ -151,7 +151,7 @@
   repairStructuredData();
 
   var core = document.createElement('script');
-  core.src = '/main-core.js?v=20260805';
+  core.src = '/main-core.js?v=20261205';
   core.async = false;
   core.addEventListener('load', ensureRadioMenuLinks, { once: true });
   core.addEventListener('error', ensureRadioMenuLinks, { once: true });
