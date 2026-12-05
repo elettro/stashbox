@@ -1,0 +1,74 @@
+name: Android upload key (one time)
+
+# Makes the Google Play UPLOAD key for Stashbox Radio, protected by a password only you know.
+# Run it once, before the first "Android release":
+#
+#   1. Add repository secret ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions):
+#      a long password you make up (at least 16 characters). Save it in your password manager too.
+#   2. Add repository secret ANDROID_KEY_ALIAS with the value: upload
+#   3. Run this workflow (Actions > Android upload key (one time) > Run workflow).
+#   4. Download the "android-upload-key" file from the run (it disappears after 1 day). Inside:
+#        stashbox-radio-upload.jks   the key itself: keep it as your backup
+#        ANDROID_KEYSTORE_B64.txt    one long line: paste it as the secret ANDROID_KEYSTORE_B64
+#
+# The key file is encrypted with your password, so it's safe even though run files on this public
+# repository can be downloaded by other GitHub users for that one day. It stops if ANDROID_KEYSTORE_B64
+# already exists, so it can't replace a key you are already using.
+# Lost the key later? Play Console > Test and release > App integrity lets you reset the upload key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    name: Make the upload key
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Make the key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXISTING: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$EXISTING" ]; then
+            echo "::error::ANDROID_KEYSTORE_B64 is already set, so an upload key exists. Delete that secret first only if you really want a new key."
+            exit 1
+          fi
+          if [ ${#ANDROID_KEYSTORE_PASSWORD} -lt 16 ]; then
+            echo "::error::Add the secret ANDROID_KEYSTORE_PASSWORD first, at least 16 characters long."
+            exit 1
+          fi
+          ALIAS="${ANDROID_KEY_ALIAS:-upload}"
+          mkdir -p "$RUNNER_TEMP/key"
+          cd "$RUNNER_TEMP/key"
+          keytool -genkeypair -keystore stashbox-radio-upload.jks -storetype PKCS12 -alias "$ALIAS" \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEYSTORE_PASSWORD \
+            -dname "CN=Stashbox Radio, O=Elettro Inc, C=US" 2>&1 | grep -v -i password || true
+          base64 -w0 stashbox-radio-upload.jks > ANDROID_KEYSTORE_B64.txt
+          {
+            echo "### Upload key made (alias: ${ALIAS})"
+            echo "1. Download **android-upload-key** below (it expires in 1 day) and keep stashbox-radio-upload.jks as your backup."
+            echo "2. Open ANDROID_KEYSTORE_B64.txt, copy the whole line, and save it as the repository secret **ANDROID_KEYSTORE_B64**."
+            echo "3. Run **Android release**."
+            echo ""
+            echo "Upload certificate fingerprints:"
+            echo '```'
+            keytool -list -v -keystore stashbox-radio-upload.jks -storepass:env ANDROID_KEYSTORE_PASSWORD 2>/dev/null | grep -E 'SHA1:|SHA256:'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-upload-key
+          path: |
+            ${{ runner.temp }}/key/stashbox-radio-upload.jks
+            ${{ runner.temp }}/key/ANDROID_KEYSTORE_B64.txt
+          retention-days: 1
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/key"
