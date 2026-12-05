@@ -1,0 +1,65 @@
+name: App Store screenshots
+
+# Uploads mobile/store/screenshots/<locale>/ to the App Store Connect version
+# being prepared, replacing its 6.9" iPhone and 13" iPad screenshots.
+# Uses the same ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 secrets as iOS TestFlight.
+# Run it from the Actions tab ("Run workflow").
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'App Store version to update'
+        type: string
+        default: '1.0'
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyjwt cryptography requests
+      - name: Write the API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          KEY_FILE="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["ASC_KEY_P8"]
+          # Accept the key however it was pasted: Windows line endings, "\n" text,
+          # no BEGIN/END lines, all on one line, or the whole file base64-encoded.
+          text = raw.replace("\r", "").replace("\\n", "\n").strip()
+          if "BEGIN" not in text:
+              try:
+                  decoded = base64.b64decode(re.sub(r"\s+", "", text), validate=True).decode("utf-8")
+                  if "BEGIN" in decoded:
+                      text = decoded.replace("\r", "").strip()
+              except Exception:
+                  pass
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", text)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          if len(body) < 100:
+              sys.exit("ASC_KEY_P8 doesn't look like an App Store Connect .p8 key. Paste the whole AuthKey_XXXX.p8 file, including the BEGIN and END lines.")
+          lines = "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+          with open(os.environ["KEY_FILE"], "w") as f:
+              f.write(f"-----BEGIN PRIVATE KEY-----\n{lines}\n-----END PRIVATE KEY-----\n")
+          PY
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          if ! openssl pkey -in "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" -noout 2>/dev/null; then
+            echo "::error::ASC_KEY_P8 isn't a readable private key. Open the AuthKey_${ASC_KEY_ID}.p8 file in a text editor, copy everything (including the BEGIN and END lines) and save it as the secret again."
+            exit 1
+          fi
+      - name: Upload screenshots
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUNDLE_ID: com.stashbox.radio
+          APP_VERSION: ${{ inputs.version }}
+        run: ASC_KEY_FILE="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" python3 mobile/store/upload_screenshots.py
