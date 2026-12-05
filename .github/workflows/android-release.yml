@@ -1,0 +1,185 @@
+name: Android release
+
+# Builds the Stashbox Radio Android app (com.stashbox.radio) as a signed App Bundle (.aab) for Google Play.
+# Run it from the Actions tab ("Run workflow"). The bundle is attached to the run as "stashbox-radio-android-aab";
+# upload it in Play Console (Test and release > a track > Create new release). Version codes come from the run
+# number, so every bundle is unique; the version name matches the iPhone app's.
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_B64       The upload keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD  Its password
+#   ANDROID_KEY_ALIAS          The key's alias inside it
+#   ANDROID_KEY_PASSWORD       The key's password (optional; the keystore password is used when empty)
+# Optional, to send the bundle straight to Play instead of uploading it by hand:
+#   PLAY_SERVICE_ACCOUNT_JSON  A Google Cloud service account key (JSON) that has release access in Play Console.
+#                              Works only after the first bundle was uploaded by hand (Play needs that once).
+# Until the keystore secrets are set, the run stops early with a note instead of failing.
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Send to this Play track (needs PLAY_SERVICE_ACCOUNT_JSON; "none" only builds the bundle)'
+        type: choice
+        options: [none, internal, alpha, beta, production]
+        default: none
+      multicam:
+        description: 'Turn on Multi-Cam ("Film the show") in this build'
+        type: boolean
+        default: false
+      notes:
+        description: 'What changed (shown in the run summary)'
+        type: string
+        default: ''
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Play version codes must keep growing; the offset leaves room below for hand-made builds.
+  VERSION_CODE_OFFSET: 100
+
+jobs:
+  bundle:
+    name: Build the signed App Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check the signing secrets
+        id: secrets
+        working-directory: .
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          missing=""
+          for name in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Android release skipped. Add these repository secrets first:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build the web app
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx cap sync android
+
+      - name: Write the upload keystore
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/signing/upload.jks"
+          chmod 600 "$RUNNER_TEMP/signing/upload.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/signing/upload.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
+            echo "::error::The keystore, its password or the alias doesn't match. Check ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS."
+            exit 1
+          fi
+          echo "Upload keystore OK"
+
+      - name: Build the App Bundle
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/signing/upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION_NAME=$(grep -m1 'MARKETING_VERSION' ../ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
+          VERSION_CODE=$(( ${{ github.run_number }} + VERSION_CODE_OFFSET ))
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          ./gradlew bundleRelease --no-daemon -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME"
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          # Refuse to hand over an unsigned bundle: Play rejects it.
+          jarsigner -verify "$AAB" | grep -q 'jar verified' || { echo "::error::The bundle isn't signed."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$AAB" "$RUNNER_TEMP/out/stashbox-radio-${VERSION_NAME}-${VERSION_CODE}.aab"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          name: stashbox-radio-android-aab
+          path: ${{ runner.temp }}/out/*.aab
+          retention-days: 30
+
+      - name: Check the Play upload secret
+        id: play
+        if: steps.secrets.outputs.ready == 'true' && inputs.track != 'none'
+        working-directory: .
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Built the bundle but didn't send it to Play: add the PLAY_SERVICE_ACCOUNT_JSON secret first, or upload the .aab from this run by hand."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Send to Google Play
+        if: steps.play.outputs.ready == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.stashbox.radio
+          releaseFiles: ${{ runner.temp }}/out/*.aab
+          track: ${{ inputs.track }}
+          # A draft waits in Play Console for you to review and roll out.
+          status: draft
+
+      - name: Summary
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          NOTES: ${{ inputs.notes }}
+          MULTICAM: ${{ inputs.multicam }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          {
+            echo "### Stashbox Radio for Android ${VERSION_NAME} (${VERSION_CODE})"
+            echo "Download **stashbox-radio-android-aab** below and upload it in Play Console, or find it as a draft on the ${TRACK} track if this run sent it."
+            echo "- Multi-Cam: ${MULTICAM}"
+            echo "- AR tab: web scanner (ar.stashbox.com); the native ARKit camera is iPhone only"
+            if [ -n "$NOTES" ]; then echo "- Notes: ${NOTES}"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the keystore
+        if: always()
+        working-directory: .
+        run: rm -rf "$RUNNER_TEMP/signing"

@@ -30,6 +30,7 @@ import { outbox } from './lib/outbox';
 import { player } from './lib/player';
 import { useOffline, usePlayer } from './hooks';
 import { analytics, radioScreen } from './lib/analytics';
+import { runBackHandler, screenBackButton, useBackHandler } from './lib/back';
 
 const SCREEN_NAMES: Record<Tab, string> = { radio: 'Radio', search: 'Search', shop: 'Shop', shows: 'Shows', ar: 'AR', library: 'Library' };
 
@@ -97,6 +98,25 @@ export function App() {
     setShopRequest((r) => ({ query: song ? merchQuery(song) : '', n: r.n + 1 }));
     setTab('shop');
   };
+
+  // Android Back: close what is open on top, then step back inside the screen, then go to Radio, then leave the
+  // app in the background (music keeps playing). Now Playing registers after the sheets that open from it close.
+  useBackHandler(nowPlayingOpen, () => setNowPlayingOpen(false));
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const handle = CapApp.addListener('backButton', () => {
+      if (runBackHandler()) return;
+      const back = screenBackButton();
+      if (back) return back.click();
+      if (tabRef.current !== 'radio') return setTab('radio');
+      void CapApp.minimizeApp();
+    });
+    return () => {
+      void handle.then((h) => h.remove());
+    };
+  }, []);
 
   useEffect(() => {
     const handle = CapApp.addListener('appUrlOpen', ({ url }) => {
