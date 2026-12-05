@@ -631,3 +631,8 @@ html.ar-camera-on .ar-camera, html.ar-camera-on .ar-camera * { visibility: visib
 .calc__row--big b { font-size: 22px; color: var(--calc-accent, var(--accent)); }
 .calc__cta { justify-self: stretch; justify-content: center; text-align: center; white-space: normal; background: var(--calc-accent, var(--accent)); color: #0b1a10; }
 .calc__note { margin: 0; text-align: center; font-size: 12px; opacity: 0.6; }
+
+/* Help, privacy and terms links (Library, Account) */
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 28px 0 12px; }
+.legal-links__link { color: var(--muted); font-size: 13px; padding: 6px 0; }
+.inline-link { color: var(--accent); font: inherit; padding: 0; text-decoration: underline; }

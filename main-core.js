@@ -17,6 +17,7 @@
   /* ── Global legal footer links ── */
   (function injectLegalFooterLinks() {
     const legalLinks = [
+      ['/support/', 'Support'],
       ['/legal/terms-of-use/', 'Terms of Use'],
       ['/legal/privacy-policy/', 'Privacy Policy'],
       ['/legal/cookie-policy/', 'Cookie Policy'],

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { confirmSignUp, forgotPassword, friendlyAuthError, resendCode, resetPassword, signUp } from '../lib/auth';
 import { account } from '../lib/account';
 import { Sheet } from './Sheet';
+import { SignupConsent } from './LegalLinks';
 
 type Mode = 'login' | 'signup' | 'verify' | 'forgot' | 'reset';
 
@@ -98,6 +99,7 @@ export function AuthSheet({ open, onClose }: { open: boolean; onClose: () => voi
           </label>
         )}
         {(mode === 'signup' || mode === 'reset') && <p className="hint">At least 12 characters, with uppercase, lowercase, a number and a symbol.</p>}
+        {mode === 'signup' && <SignupConsent />}
         {message && <p className={message.error ? 'form__error' : 'form__note'} role="status">{message.text}</p>}
         <button className="cta cta--block" type="submit" disabled={busy}>
           {busy ? 'Working…' : TITLES[mode]}

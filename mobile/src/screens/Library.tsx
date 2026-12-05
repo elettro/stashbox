@@ -13,6 +13,7 @@ import { formatBytes, offline } from '../lib/offline';
 import { confirmAndSave, estimate, removeSongs, savedSongs, unsaved } from '../lib/downloads';
 import { hideRecent, loadHiddenRecent, visibleRecent, type HiddenRecent } from '../lib/recent';
 import { SwipeRow } from '../components/SwipeRow';
+import { LegalLinks } from '../components/LegalLinks';
 
 type View = { kind: 'home' } | { kind: 'likes' } | { kind: 'playlist'; id: string } | { kind: 'account' } | { kind: 'downloads' };
 
@@ -44,6 +45,7 @@ export function Library({ songs, onSignIn }: { songs: Song[]; onSignIn: () => vo
           <p>Sign in with your Stashbox Radio account to see the songs you liked and the playlists you made on the website.</p>
           <button className="cta" onClick={onSignIn}>Sign in or create account</button>
         </div>
+        <LegalLinks />
       </div>
     );
   }
@@ -111,6 +113,7 @@ export function Library({ songs, onSignIn }: { songs: Song[]; onSignIn: () => vo
           onRemove={(song) => void hideRecent(hidden, song.key).then(setHidden)}
         />
       </section>
+      <LegalLinks />
     </div>
   );
 }
@@ -277,6 +280,7 @@ function AccountView({ onBack }: { onBack: () => void }) {
         <button className="pill" onClick={() => account.signOut()}>Sign out</button>
         <button className="link-button link-button--danger" onClick={() => setDeleting(true)}>Delete account</button>
       </div>
+      <LegalLinks />
       <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} />
     </div>
   );
