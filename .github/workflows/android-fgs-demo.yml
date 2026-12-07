@@ -63,7 +63,7 @@ jobs:
         run: |
           set -e
           mkdir /tmp/pub && cp -r fgs-out/* /tmp/pub/ 2>/dev/null || true
-          cd /tmp/pub && rm -f *.xml raw.mp4
+          cd /tmp/pub && rm -f *.xml
           git init -q -b play-fgs-demo
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
           git add -A && git commit -qm "Play foreground service demo (run ${{ github.run_id }})"
