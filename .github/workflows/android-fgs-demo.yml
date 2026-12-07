@@ -6,6 +6,11 @@ name: Android background playback demo video
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/project-thread-j9a9do]
+    paths:
+      - .github/workflows/android-fgs-demo.yml
+      - mobile/scripts/fgs-demo.sh
 
 permissions:
   contents: write
