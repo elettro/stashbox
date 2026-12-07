@@ -1,0 +1,65 @@
+name: Android background playback demo video
+
+# Manual. Records the screen video Google Play asks for in the
+# "Foreground service permissions" declaration (media playback), on an
+# emulator, and pushes it to the branch play-fgs-demo.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build debug APK
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && ./gradlew assembleDebug --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Record on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: bash mobile/scripts/fgs-demo.sh mobile/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fgs-demo
+          path: fgs-out
+          retention-days: 7
+      - name: Push the video to branch play-fgs-demo
+        if: always()
+        run: |
+          set -e
+          mkdir /tmp/pub && cp -r fgs-out/* /tmp/pub/ 2>/dev/null || true
+          cd /tmp/pub && rm -f *.xml
+          git init -q -b play-fgs-demo
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -A && git commit -qm "Play foreground service demo (run ${{ github.run_id }})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" play-fgs-demo
