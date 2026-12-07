@@ -47,14 +47,15 @@ tap start 'Start the radio'; sleep 15; shot playing
 tap skip 'Skip'; sleep 6; shot playing2
 adb shell input keyevent 3; sleep 6; shot home
 adb shell cmd statusbar expand-notifications; sleep 4; shot shade
-tap npause '^Pause$'; sleep 4; shot paused
-tap nplay '^Play$'; sleep 5; shot resumed
-tap nnext '^Next$|Next song|Skip to next'; sleep 6; shot next
+# Media card buttons in the shade (Pixel 6, 1080x2400): play/pause, then next.
+adb shell input tap 928 732; sleep 4; shot paused
+adb shell input tap 928 732; sleep 5; shot resumed
+adb shell input tap 972 904; sleep 6; shot next
 adb shell cmd statusbar collapse; sleep 3
+adb shell locksettings set-disabled false || true
 adb shell input keyevent 26; sleep 3      # screen off: music keeps going
 adb shell input keyevent 26; sleep 5; shot lock
-tap lpause '^Pause$'; sleep 4; shot lockpaused
-tap lplay '^Play$'; sleep 8; shot lockplay
+sleep 8; shot lockplay
 adb shell dumpsys media_session | grep -E 'state=|package=' | head -20 > "$OUT/media_session.txt"
 adb shell dumpsys activity services $PKG > "$OUT/services.txt" 2>&1
 adb shell pkill -INT screenrecord || true
