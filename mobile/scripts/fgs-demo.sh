@@ -29,44 +29,35 @@ PY
 adb install -r -g "$APK"
 adb shell settings put system screen_off_timeout 600000
 adb shell settings put system show_touches 1          # visible finger taps
+# Smaller screen (same dp layout) so the software-rendered emulator keeps a smooth frame rate.
+adb shell wm size 720x1600; adb shell wm density 280
 adb shell input keyevent 82; adb shell input keyevent 3; sleep 3
 # Warm up once so the recorded launch is fast (first launch compiles the web view).
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 30
 adb shell am force-stop $PKG; adb shell input keyevent 3; sleep 3
 ICON=$(center '^Stashbox Radio$|Stashbox')
-[ -z "$ICON" ] && ICON="920 1960"
+[ -z "$ICON" ] && ICON="613 1307"
 echo "icon at $ICON"
 
-adb shell screenrecord --bit-rate 8000000 --time-limit 170 /sdcard/fgs.mp4 &
-REC=$!
+# Record on the emulator host side (smoother than the in-phone screenrecord).
+adb emu screenrecord start --fps 30 --bit-rate 6000000 --time-limit 170 "$PWD/$OUT/raw.webm"
 sleep 1; T0=$(now); mark start
 sleep 1.5
 mark icon; adb shell input tap $ICON
 sleep 2.5; mark splash
 sleep 12; mark loaded; shot app
-adb shell input tap 624 1245; sleep 4; shot song                # a Featured song
-adb shell input tap 390 2091; sleep 4.5; shot player            # open Now playing
+adb shell input tap 416 830; sleep 4; shot song                # a Featured song
+adb shell input tap 260 1394; sleep 4.5; shot player            # open Now playing
 adb shell input keyevent 3; sleep 3; shot home                  # Home: music keeps playing
 adb shell cmd statusbar expand-notifications; sleep 3; shot shade
-adb shell input tap 928 732; sleep 2.5; shot paused             # pause from notification
-adb shell input tap 928 732; sleep 3; shot resumed              # play
+adb shell input tap 619 488; sleep 2.5; shot paused             # pause from notification
+adb shell input tap 619 488; sleep 3; shot resumed              # play
 adb shell cmd statusbar collapse; sleep 1
 adb shell locksettings set-disabled false || true
 adb shell input keyevent 26; sleep 1.5
 adb shell input keyevent 26; sleep 4.5; shot lock               # lock screen controls
 mark end
-adb shell pkill -INT screenrecord || true
-wait $REC 2>/dev/null; sleep 3
-adb pull /sdcard/fgs.mp4 "$OUT/raw.mp4"
+adb emu screenrecord stop; sleep 5
 adb shell dumpsys media_session | grep -E 'state=PLAYING' | head -3 > "$OUT/media_session.txt"
 cat "$OUT/marks.txt"
-# Cut: keep the icon tap + start of the splash, jump the web view loading, keep the rest.
-I=$(awk '$1=="icon"{print $2-0.6}' "$OUT/marks.txt")
-S=$(awk '$1=="splash"{print $2}' "$OUT/marks.txt")
-L=$(awk '$1=="loaded"{print $2-0.8}' "$OUT/marks.txt")
-E=$(awk '$1=="end"{print $2}' "$OUT/marks.txt")
-ffmpeg -y -loglevel error -i "$OUT/raw.mp4" -filter_complex \
- "[0:v]trim=$I:$S,setpts=PTS-STARTPTS[a];[0:v]trim=$L:$E,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1,fps=30,scale=720:-2,format=yuv420p[v]" \
- -map "[v]" -c:v libx264 -crf 20 -preset medium -movflags +faststart "$OUT/fgs-demo.mp4"
-ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/fgs-demo.mp4"
 ls -la "$OUT"
