@@ -30,13 +30,13 @@ adb install -r -g "$APK"
 adb shell settings put system screen_off_timeout 600000
 adb shell settings put system show_touches 1          # visible finger taps
 # Smaller screen (same dp layout) so the software-rendered emulator keeps a smooth frame rate.
-adb shell wm size 720x1600; adb shell wm density 280
+adb shell wm size 540x1200; adb shell wm density 210
 adb shell input keyevent 82; adb shell input keyevent 3; sleep 3
 # Warm up once so the recorded launch is fast (first launch compiles the web view).
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 30
 adb shell am force-stop $PKG; adb shell input keyevent 3; sleep 3
 ICON=$(center '^Stashbox Radio$|Stashbox')
-[ -z "$ICON" ] && ICON="613 1307"
+[ -z "$ICON" ] && ICON="460 980"
 echo "icon at $ICON"
 
 # Record on the emulator host side (smoother than the in-phone screenrecord).
@@ -46,16 +46,23 @@ sleep 1.5
 mark icon; adb shell input tap $ICON
 sleep 2.5; mark splash
 sleep 12; mark loaded; shot app
-adb shell input tap 416 830; sleep 4; shot song                # a Featured song
-adb shell input tap 260 1394; sleep 4.5; shot player            # open Now playing
-adb shell input keyevent 3; sleep 3; shot home                  # Home: music keeps playing
-adb shell cmd statusbar expand-notifications; sleep 3; shot shade
-adb shell input tap 619 488; sleep 2.5; shot paused             # pause from notification
-adb shell input tap 619 488; sleep 3; shot resumed              # play
+adb shell input tap 312 622; sleep 5; shot song; mark song      # a Featured song
+tab() { mark "tab-$1"; adb shell input tap $2 1125; sleep $3; shot "$1"; }
+tab shop 162 7
+adb shell input swipe 270 900 270 400 400; sleep 2               # scroll the shop
+tab shows 270 6
+tab ar 378 8
+adb shell input keyevent 4; sleep 3                              # back from the AR scanner
+tab library 486 6
+tab radio 54 4
+mark home; adb shell input keyevent 3; sleep 4; shot home         # Home: music keeps playing
+mark shade; adb shell cmd statusbar expand-notifications; sleep 4; shot shade
+mark pause; adb shell input tap 464 366; sleep 3; shot paused     # pause from notification
+mark play; adb shell input tap 464 366; sleep 4; shot resumed     # play
 adb shell cmd statusbar collapse; sleep 1
 adb shell locksettings set-disabled false || true
-adb shell input keyevent 26; sleep 1.5
-adb shell input keyevent 26; sleep 4.5; shot lock               # lock screen controls
+mark lock; adb shell input keyevent 26; sleep 2
+adb shell input keyevent 26; sleep 6; shot lock                  # lock screen controls
 mark end
 adb emu screenrecord stop; sleep 5
 adb shell dumpsys media_session | grep -E 'state=PLAYING' | head -3 > "$OUT/media_session.txt"
