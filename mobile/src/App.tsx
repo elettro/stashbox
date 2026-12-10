@@ -23,6 +23,7 @@ import { account } from './lib/account';
 import { counts } from './lib/counts';
 import { MULTICAM_ENABLED } from './lib/config';
 import { uploads } from './lib/multicam-uploads';
+import { multicamOn } from './lib/multicam';
 import { offline } from './lib/offline';
 import { artCache } from './lib/art-cache';
 import { loadPortraitIndex, savedPortraitIndex, type PortraitIndex } from './lib/portrait-art';
@@ -161,6 +162,8 @@ export function App() {
     void cart.load();
     // Multi-Cam clips still sending from last time pick up again.
     if (MULTICAM_ENABLED) void uploads.start();
+    // "Film the show" appears while a show is public in Elettro OS (no app update to turn it on).
+    if (MULTICAM_ENABLED && Capacitor.isNativePlatform()) void multicamOn.start();
     void offline.start();
     void outbox.flush();
     return () => controller.abort();

@@ -6,7 +6,7 @@ import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { useAccount } from '../hooks';
 import {
-  CONSENT_TEXT, codeFromScan, cueAction, formatBytes, loadProfile, msUntilStart, multicam, saveProfile, showStatus, showTitle,
+  CONSENT_TEXT, codeFromScan, cueAction, formatBytes, loadProfile, msUntilStart, multicam, multicamOn, refreshMultiCamOn, saveProfile, showStatus, showTitle,
   type McCue, type McProfile, type McSession, type McShow, type ShowRef
 } from '../lib/multicam';
 import { uploads, type QueuedClip } from '../lib/multicam-uploads';
@@ -21,6 +21,19 @@ import { MULTICAM_ENABLED } from '../lib/config';
  */
 
 type OpenShow = ShowRef & { title: string };
+
+/** On while the build carries Multi-Cam and Dean has a show public in the app (checked again every minute here). */
+function useMultiCamOn(): boolean {
+  const on = useSyncExternalStore(multicamOn.subscribe, multicamOn.snapshot);
+  const allowed = MULTICAM_ENABLED && Capacitor.isNativePlatform();
+  useEffect(() => {
+    if (!allowed) return;
+    void refreshMultiCamOn();
+    const t = setInterval(() => void refreshMultiCamOn(true), 60_000);
+    return () => clearInterval(t);
+  }, [allowed]);
+  return allowed && on;
+}
 
 function useUploads(): QueuedClip[] {
   return useSyncExternalStore(uploads.subscribe, uploads.snapshot);
@@ -45,9 +58,10 @@ export function FilmSection({ onSignIn }: { onSignIn: () => void }) {
   const [error, setError] = useState('');
   const queue = useUploads();
   const sending = queue.filter((c) => c.status !== 'done' && c.status !== 'failed').length;
+  const on = useMultiCamOn();
 
   useEffect(() => {
-    if (!user || !MULTICAM_ENABLED || !Capacitor.isNativePlatform()) return;
+    if (!user || !on) return;
     void uploads.start();
     let live = true;
     const load = () => multicam.shows().then((r) => live && setShows(r.shows)).catch(() => undefined);
@@ -57,9 +71,9 @@ export function FilmSection({ onSignIn }: { onSignIn: () => void }) {
       live = false;
       clearInterval(t);
     };
-  }, [user]);
+  }, [user, on]);
 
-  if (!MULTICAM_ENABLED || !Capacitor.isNativePlatform()) return null;
+  if (!on) return null;
 
   return (
     <section className="film">

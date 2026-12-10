@@ -9,9 +9,11 @@ export const SITE_ROOT = 'https://stashbox.com';
 export const QUALIFY_SECONDS = 10;
 
 /**
- * Multi-Cam (film a show) ships in an update after the first App Store release
- * (Dean, 2026-12-03). Off unless the build sets VITE_MULTICAM=1, so test builds
- * can carry it while the release build doesn't.
+ * Multi-Cam (film a show) is in builds that set VITE_MULTICAM=1 (the TestFlight
+ * workflow's Multi-Cam switch, on by default; v1.0 shipped without it). Even then
+ * the Shows tab shows "Film the show" only while Dean has a show ticked "Public in
+ * the Stashbox app" at os.elettro.com/multicam (useMultiCamOn, 2026-12-10), so he
+ * turns it on and off there with no app update.
  */
 export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
 
