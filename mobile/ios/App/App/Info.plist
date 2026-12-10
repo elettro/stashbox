@@ -45,6 +45,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans AR covers, and with Multi-Cam it films Stashbox shows and scans the band's QR code. Nothing is recorded unless you film.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Stashbox Radio doesn't use your location. Multi-Cam's camera can tag photos with where they were taken, but the app keeps that off and never asks.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Multi-Cam records sound with your video so the band can line up every angle with the music.</string>
 	<key>UILaunchStoryboardName</key>

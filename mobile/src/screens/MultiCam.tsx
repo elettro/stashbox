@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type TouchEvent as ReactTouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { CameraPreview } from '@capgo/camera-preview';
@@ -6,7 +6,7 @@ import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { useAccount } from '../hooks';
 import {
-  CONSENT_TEXT, codeFromScan, cueAction, formatBytes, loadProfile, msUntilStart, multicam, multicamOn, refreshMultiCamOn, saveProfile, showStatus, showTitle,
+  CONSENT_TEXT, codeFromScan, cueAction, formatBytes, loadProfile, msUntilStart, multicam, multicamOn, pinchZoom, refreshMultiCamOn, saveProfile, showStatus, showTitle, zoomLabel,
   type McCue, type McProfile, type McSession, type McShow, type ShowRef
 } from '../lib/multicam';
 import { uploads, type QueuedClip } from '../lib/multicam-uploads';
@@ -343,6 +343,69 @@ function ClipRow({ clip }: { clip: QueuedClip }) {
 
 const POLL_MS = 1000;
 
+/**
+ * Zoom like the iPhone Camera app (Dean, 2026-12-10): pinch anywhere on the camera, or tap 0.5× / 1× / 2×.
+ * The plugin talks in the numbers the Camera app shows, so 0.5 is the ultra-wide lens where the phone has one.
+ * The zoom is kept when the camera restarts (HD/4K switch).
+ */
+function useCameraZoom(ready: boolean) {
+  const [range, setRange] = useState<{ min: number; max: number } | null>(null);
+  const [presets, setPresets] = useState<number[]>([]);
+  const [zoom, setZoomState] = useState(1);
+  const zoomRef = useRef(1);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const pending = useRef<number | null>(null);
+  const frame = useRef(0);
+
+  const apply = useCallback((level: number) => {
+    zoomRef.current = level;
+    setZoomState(level);
+    pending.current = level;
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const next = pending.current;
+      if (next !== null) void CameraPreview.setZoom({ level: next, autoFocus: false }).catch(() => undefined);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    (async () => {
+      try {
+        const z = await CameraPreview.getZoom();
+        const values = await CameraPreview.getZoomButtonValues().then((r) => r.values).catch(() => [] as number[]);
+        if (!live) return;
+        setRange({ min: z.min, max: z.max });
+        setPresets([...new Set(values.filter((v) => v >= z.min - 0.01 && v <= z.max + 0.01 && v <= 3))].sort((a, b) => a - b));
+        const keep = Math.min(z.max, Math.max(z.min, zoomRef.current));
+        if (Math.abs(keep - z.current) > 0.01) apply(keep);
+        else { zoomRef.current = z.current; setZoomState(z.current); }
+      } catch {
+        // no zoom info: pinch still works within 1x-5x
+        if (live) setRange({ min: 1, max: 5 });
+      }
+    })();
+    return () => { live = false; };
+  }, [ready, apply]);
+
+  const distance = (t: ReactTouchEvent["touches"]) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const handlers = {
+    onTouchStart: (e: ReactTouchEvent) => {
+      if (e.touches.length === 2) pinch.current = { distance: distance(e.touches), zoom: zoomRef.current };
+    },
+    onTouchMove: (e: ReactTouchEvent) => {
+      if (e.touches.length !== 2 || !pinch.current || !range) return;
+      apply(pinchZoom(pinch.current.zoom, pinch.current.distance, distance(e.touches), range.min, range.max));
+    },
+    onTouchEnd: (e: ReactTouchEvent) => {
+      if (e.touches.length < 2) pinch.current = null;
+    }
+  };
+  return { zoom, presets, setZoom: apply, handlers, ready: !!range };
+}
+
 function CameraView({ show, session, profile, songId, onClose }: { show: ShowRef; session: McSession; profile: McProfile; songId: string; onClose: () => void }) {
   const [cue, setCue] = useState<McCue | null>(session.cue);
   const [offset, setOffset] = useState(0);
@@ -354,6 +417,7 @@ function CameraView({ show, session, profile, songId, onClose }: { show: ShowRef
   const recRef = useRef(recording);
   recRef.current = recording;
   useCameraLayer(true);
+  const zoom = useCameraZoom(ready);
 
   // Start the camera; keep the screen on while it's open.
   useEffect(() => {
@@ -454,7 +518,7 @@ function CameraView({ show, session, profile, songId, onClose }: { show: ShowRef
   const elapsed = recording ? Math.floor((now - recording.since) / 1000) : 0;
 
   return createPortal(
-    <div className="mc-camera">
+    <div className="mc-camera" {...zoom.handlers}>
       <div className="mc-camera__top">
         <button className="link-button" onClick={onClose} disabled={!!recording}>Close</button>
         {!recording && (
@@ -473,6 +537,19 @@ function CameraView({ show, session, profile, songId, onClose }: { show: ShowRef
         )}
       </div>
       <div className="mc-camera__bottom">
+        {zoom.ready && (
+          <div className="mc-zoom" role="group" aria-label="Zoom">
+            {zoom.presets.map((v) => {
+              const near = zoom.presets.reduce((a, b) => (Math.abs(b - zoom.zoom) < Math.abs(a - zoom.zoom) ? b : a), zoom.presets[0]);
+              const on = v === near;
+              return (
+                <button key={v} className={`mc-zoom__btn${on ? ' is-active' : ''}`} onClick={() => zoom.setZoom(v)}>
+                  {on ? zoomLabel(zoom.zoom) : zoomLabel(v)}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {error && <p className="form__error">{error}</p>}
         {!recording && action !== 'countdown' && (
           <p>{ready ? 'Waiting for the band to start a song. Turn your phone sideways.' : 'Starting the camera…'}</p>

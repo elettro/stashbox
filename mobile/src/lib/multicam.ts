@@ -119,6 +119,19 @@ export function cueAction(cue: McCue | null, recording: boolean, offset: number,
   return 'record';
 }
 
+/** Zoom after a pinch: the zoom when the pinch began times how far the fingers spread, kept inside the lens range. */
+export function pinchZoom(startZoom: number, startDistance: number, distance: number, min: number, max: number): number {
+  if (!(startDistance > 0) || !(distance > 0)) return startZoom;
+  const z = startZoom * (distance / startDistance);
+  return Math.round(Math.min(max, Math.max(min, z)) * 100) / 100;
+}
+
+/** "0.5×", "1×", "2.3×" */
+export function zoomLabel(z: number): string {
+  const r = Math.round(z * 10) / 10;
+  return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)}×`;
+}
+
 export function formatBytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   return `${Math.max(1, Math.round(n / 1024 / 1024))} MB`;
