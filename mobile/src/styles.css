@@ -451,6 +451,10 @@ html.mc-camera-on .app > :not(.mc-camera) { visibility: hidden; }
 .mc-countdown span { font-size: 18px; font-weight: 600; }
 .mc-countdown strong { font-size: 120px; font-weight: 800; line-height: 1; }
 .mc-rec { align-self: start; padding: 6px 12px; border-radius: 999px; background: rgba(224,92,92,0.9); font-weight: 700; font-size: 15px; text-shadow: none; }
+.mc-camera { touch-action: none; }
+.mc-zoom { display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,0.4); }
+.mc-zoom__btn { min-width: 38px; height: 38px; padding: 0 6px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(255,255,255,0.12); text-shadow: none; }
+.mc-zoom__btn.is-active { color: #ffd60a; background: rgba(0,0,0,0.55); font-size: 14px; }
 .mc-shutter { width: 76px; height: 76px; border-radius: 50%; border: 5px solid #fff; background: var(--red); box-shadow: 0 2px 12px rgba(0,0,0,0.5); }
 .mc-shutter.is-recording { background: transparent; position: relative; }
 .mc-shutter.is-recording::after { content: ''; position: absolute; inset: 20px; border-radius: 6px; background: var(--red); }

@@ -5,7 +5,7 @@ vi.mock('@capacitor/filesystem', () => ({ Directory: { Library: 'LIBRARY' }, Fil
 vi.mock('@capgo/capacitor-uploader', () => ({ Uploader: {} }));
 vi.mock('../src/lib/auth', () => ({ getAccessToken: vi.fn(async () => 'token') }));
 
-import { clockOffset, codeFromScan, cueAction, msUntilStart, showStatus, formatBytes } from '../src/lib/multicam';
+import { clockOffset, codeFromScan, cueAction, msUntilStart, showStatus, formatBytes, pinchZoom, zoomLabel } from '../src/lib/multicam';
 import { contentTypeFor, extensionFor, resumeAction, visibleClips, STALE_UPLOAD_MS, type QueuedClip } from '../src/lib/multicam-uploads';
 
 describe('Multi-Cam helpers', () => {
@@ -72,5 +72,20 @@ describe('Multi-Cam upload queue', () => {
     expect(contentTypeFor('noext', 'application/octet-stream')).toBe('video/mp4');
     expect(extensionFor('IMG_1.MOV')).toBe('mov');
     expect(extensionFor('weird.exe')).toBe('mp4');
+  });
+});
+
+describe('camera zoom', () => {
+  it('pinch scales from the starting zoom and stays inside the lens range', () => {
+    expect(pinchZoom(1, 100, 200, 0.5, 10)).toBe(2);
+    expect(pinchZoom(1, 200, 100, 0.5, 10)).toBe(0.5);
+    expect(pinchZoom(1, 200, 50, 0.5, 10)).toBe(0.5);
+    expect(pinchZoom(4, 100, 400, 0.5, 10)).toBe(10);
+    expect(pinchZoom(1.5, 0, 100, 0.5, 10)).toBe(1.5);
+  });
+  it('labels zoom like the Camera app', () => {
+    expect(zoomLabel(0.5)).toBe('0.5×');
+    expect(zoomLabel(1)).toBe('1×');
+    expect(zoomLabel(2.34)).toBe('2.3×');
   });
 });
