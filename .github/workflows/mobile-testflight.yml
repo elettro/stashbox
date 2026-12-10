@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       multicam:
-        description: 'Turn on Multi-Cam ("Film the show") in this build'
+        description: 'Include Multi-Cam ("Film the show"). It shows only while a show is ticked Public in the Stashbox app at os.elettro.com/multicam'
         type: boolean
         default: true
       arkit:

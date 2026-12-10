@@ -158,6 +158,8 @@ async function call<T>(op: string, body: Record<string, unknown> = {}): Promise<
 const ref = (show: ShowRef) => (show.code ? { code: show.code } : { sessionId: show.sessionId });
 
 export const multicam = {
+  /** Signed out too: is any show public in the app right now? */
+  config: () => call<{ filming: boolean }>('app-config'),
   shows: () => call<{ serverTime: string; shows: McShow[] }>('app-shows'),
   session: (show: ShowRef) => call<McSession>('app-session', ref(show)),
   /** The camera screen polls this about once a second; it also gives the clock offset. */
@@ -207,3 +209,50 @@ export async function saveProfile(profile: McProfile): Promise<void> {
 /** Shown before the first upload. Keep in step with the App Store review notes. */
 export const CONSENT_TEXT =
   'Clips you send go only to Stashbox. They may use them, with or without your name, in videos and posts. Only film people who are OK with it, and nothing you don’t have the right to share.';
+
+// ---------- is "Film the show" on? (2026-12-10) ----------
+
+const ON_KEY = 'multicam.on.v1';
+const ON_REFRESH_MS = 60_000;
+let filmingOn = false;
+let lastCheck = 0;
+const onListeners = new Set<() => void>();
+
+function setFilmingOn(value: boolean) {
+  if (value === filmingOn) return;
+  filmingOn = value;
+  void Preferences.set({ key: ON_KEY, value: value ? '1' : '0' }).catch(() => undefined);
+  onListeners.forEach((l) => l());
+}
+
+/**
+ * Asks Elettro OS whether any show is ticked "Public in the Stashbox app". The last answer is kept, so the Shows tab
+ * opens right away; a failed check keeps the last answer instead of flashing the section on or off.
+ */
+export async function refreshMultiCamOn(force = false): Promise<boolean> {
+  if (!force && Date.now() - lastCheck < ON_REFRESH_MS / 2) return filmingOn;
+  lastCheck = Date.now();
+  try {
+    setFilmingOn(!!(await multicam.config()).filming);
+  } catch {
+    // keep the last answer
+  }
+  return filmingOn;
+}
+
+export const multicamOn = {
+  async start() {
+    try {
+      const { value } = await Preferences.get({ key: ON_KEY });
+      if (value === '1') setFilmingOn(true);
+    } catch {
+      // first run
+    }
+    await refreshMultiCamOn(true);
+  },
+  subscribe(listener: () => void) {
+    onListeners.add(listener);
+    return () => onListeners.delete(listener);
+  },
+  snapshot: () => filmingOn
+};
