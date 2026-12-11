@@ -168,7 +168,7 @@ function QrScanner({ onCode, onClose, onError }: { onCode: (code: string) => voi
       <div className="mc-camera__bottom">
         <p>Point at the QR code on the band&rsquo;s screen</p>
         <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (typedCode) onCode(typedCode); }}>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="or type the code" autoCapitalize="characters" maxLength={14} />
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="or type the 6-digit code" inputMode="numeric" autoComplete="off" maxLength={7} />
           <button className="cta" disabled={!typedCode}>Go</button>
         </form>
       </div>
