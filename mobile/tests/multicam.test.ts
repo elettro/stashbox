@@ -14,6 +14,12 @@ describe('Multi-Cam helpers', () => {
     expect(codeFromScan('https://os.elettro.com/mc/ABCDEFGHJK/?x=1')).toBe('ABCDEFGHJK');
     expect(codeFromScan(' abcde-fghjk ')).toBe('ABCDEFGHJK');
     expect(codeFromScan('ABCDEFGHJ0')).toBeNull(); // 0 is never issued
+    // 6-digit codes (2026-12-11): typed with or without a space, or from the QR link.
+    expect(codeFromScan('482 913')).toBe('482913');
+    expect(codeFromScan('048213')).toBe('048213');
+    expect(codeFromScan('https://os.elettro.com/mc/048213')).toBe('048213');
+    expect(codeFromScan('12345')).toBeNull();
+    expect(codeFromScan('1234567')).toBeNull();
     expect(codeFromScan('https://example.com/something-else')).toBeNull();
     expect(codeFromScan('')).toBeNull();
   });

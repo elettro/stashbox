@@ -13,8 +13,12 @@ import { getAccessToken } from './auth';
 export const MULTICAM_API = (import.meta.env.VITE_MULTICAM_API || 'https://os.elettro.com/api/multicam/app').replace(/\/+$/, '');
 
 /** The page the host's QR code opens: https://os.elettro.com/mc/<code>. */
-const QR_PATH = /\/mc\/([A-Za-z0-9-]{10,14})\/?(?:[?#].*)?$/;
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const QR_PATH = /\/mc\/([A-Za-z0-9-]{6,14})\/?(?:[?#].*)?$/;
+/**
+ * Join codes are 6 digits since 2026-12-11 (Elettro OS MultiCam). Shows opened
+ * before then keep a 10-character code from this alphabet until they end.
+ */
+const LEGACY_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export class MultiCamError extends Error {
   constructor(message: string, readonly status: number) {
@@ -91,8 +95,9 @@ export function codeFromScan(text: string): string | null {
   const raw = String(text || '').trim();
   const fromLink = QR_PATH.exec(raw)?.[1];
   const code = (fromLink ?? raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length !== 10 || [...code].some((ch) => !CODE_ALPHABET.includes(ch))) return null;
-  return code;
+  if (/^\d{6}$/.test(code)) return code;
+  if (code.length === 10 && [...code].every((ch) => LEGACY_CODE_ALPHABET.includes(ch))) return code;
+  return null;
 }
 
 /**
