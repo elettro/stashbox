@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   buildInitialRenderRecipe,
   buildOutputFilename,
+  formatSrvfDate,
   getDimensionsForAspectRatio,
   normalizeDuration,
   sanitizeFilenameToken
@@ -68,9 +69,20 @@ test('filename tokens create safe predictable mp4 names', () => {
       aspect_ratio: '9:16',
       width: 1080,
       height: 1920,
-      variation: 1
+      variation: 1,
+      render_date: new Date('2026-12-12T15:00:00Z')
     }
-  ), 'stashbox_space-jam_30s_9x16_v01.mp4');
+  ), 'stashbox_space-jam_30s_9x16_v01_srvf_121226.mp4');
+});
+
+test('filenames get an Eastern-time _srvf_mmddyy render date suffix', () => {
+  // 02:30 UTC on Jan 1 is still Dec 31 in New York.
+  assert.equal(formatSrvfDate(new Date('2027-01-01T02:30:00Z')), '123126');
+  assert.equal(formatSrvfDate(new Date('2027-01-01T06:00:00Z')), '010127');
+  const context = { artist: 'A', song_title: 'B', duration_mode: 'full', render_date: new Date('2026-12-12T15:00:00Z') };
+  assert.equal(buildOutputFilename('{artist}-{song}.mp4', context), 'a-b_srvf_121226.mp4');
+  assert.equal(buildOutputFilename('{artist}-{song}_srvf_010126', context), 'a-b_srvf_010126.mp4');
+  assert.match(buildOutputFilename('', { artist: 'A', song_title: 'B' }), /_srvf_\d{6}\.mp4$/);
 });
 
 test('initial recipe includes output, overlays, metadata, and an empty timeline', () => {

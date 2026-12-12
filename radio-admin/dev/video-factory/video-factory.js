@@ -164,7 +164,19 @@
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/[-_]{2,}/g, '-')
       .replace(/^[-_.]+|[-_.]+$/g, '') || 'stashbox-video';
-    els.filenamePreview.textContent = rendered.toLowerCase().endsWith('.mp4') ? rendered : `${rendered}.mp4`;
+    // Must match buildOutputFilename in radio-api/video-factory/recipe.mjs: _srvf_mmddyy (Eastern) before .mp4.
+    const base = rendered.replace(/\.mp4$/i, '') || 'stashbox-video';
+    const stamped = /_srvf_\d{6}$/i.test(base) ? base : `${base}_srvf_${srvfDate()}`;
+    els.filenamePreview.textContent = `${stamped}.mp4`;
+  }
+
+  function srvfDate(date = new Date()) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: '2-digit', month: '2-digit', day: '2-digit' })
+        .formatToParts(date)
+        .map((part) => [part.type, part.value])
+    );
+    return `${parts.month}${parts.day}${parts.year}`;
   }
 
   function updateDurationControls() {

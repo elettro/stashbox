@@ -126,12 +126,12 @@
 
           <label class="full">Filename Template
             <input id="filenameTemplate" type="text" value="{artist}_{song}_{duration}_{aspect}_v{variation}" />
-            <span class="vf-help">Tokens: {artist}, {song}, {album}, {duration}, {aspect}, {resolution}, {variation}, {date}, {jobId}</span>
+            <span class="vf-help">Tokens: {artist}, {song}, {album}, {duration}, {aspect}, {resolution}, {variation}, {date}, {jobId}. Every render ends with _srvf_mmddyy (render draft date, Eastern time).</span>
           </label>
 
           <div class="full">
             <p class="eyebrow">Filename Preview</p>
-            <div id="filenamePreview" class="vf-preview">artist-song-full-song-16x9-v01.mp4</div>
+            <div id="filenamePreview" class="vf-preview">artist_song_full-song_16x9_v01_srvf_mmddyy.mp4</div>
           </div>
 
           <div class="form-actions full">
@@ -181,7 +181,7 @@
   </main>
 
   <script src="/radio-admin/canonical-content-config.js?v=20260831-unified1"></script>
-  <script src="./video-factory.js?v=20261202-render-recovery2"></script>
+  <script src="./video-factory.js?v=20261212-srvf-date"></script>
   <script src="./video-factory-resolution-preview.js"></script>
   <script src="./video-factory-archive.js"></script>
   <script src="/radio-admin/dev/shared-admin-header.js?v=20260820-vecaudit1" defer></script>
