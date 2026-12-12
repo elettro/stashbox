@@ -32,7 +32,7 @@ export const AR_LENSES: ARLens[] = [
     title: 'Jump Meter',
     by: 'Off The Wall',
     blurb: 'Point at someone jumping. See how high they go and how long they hang in the air, live, then save the best jump as a slow-motion clip to share.',
-    url: lensUrl('https://ar.elettro.com/offthewall/jump')
+    url: lensUrl('https://jump.elettro.com/')
   }
 ];
 

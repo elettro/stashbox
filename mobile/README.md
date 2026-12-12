@@ -24,7 +24,7 @@ Listeners turn their phone into one of the band's cameras (Shows tab → *Film t
 
 ## AR tab: lenses (web, iPhone and Android)
 
-- **Jump Meter** (Off The Wall, 2026-12-12): a card under the scanner opens `https://ar.elettro.com/offthewall/jump?app=stashbox` in the in-app browser. Point at a jumper: live height and hang time (estimates), jump count and best, then *Save my best jump* makes a branded slow-mo clip to share. Same page as on ar.elettro.com (source: elettro/elettro-brand-os `apps/ar-viewer/src/lens/jump-meter/`), so lens changes need no app update. List in `AR_LENSES` (`src/lib/ar.ts`).
+- **Jump Meter** (Off The Wall, 2026-12-12): a card under the scanner opens `https://jump.elettro.com/?app=stashbox` in the in-app browser. Point at a jumper: live height and hang time (estimates), jump count and best, then *Save my best jump* makes a branded slow-mo clip to share. Same page as jump.elettro.com in a browser (source: elettro/elettro-brand-os `apps/ar-viewer/src/lens/jump-meter/`), so lens changes need no app update. List in `AR_LENSES` (`src/lib/ar.ts`).
 - **Shown only in builds with `VITE_AR_LENSES=1`**: the TestFlight workflow's *AR lenses* switch (on by default) and the Android release workflow's (off by default).
 
 ## AR tab: native scanner (iPhone, ARKit)
