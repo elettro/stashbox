@@ -150,6 +150,10 @@ export function buildSharePage({ song, image, dimensions, target }) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/radio/icons/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/radio/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/radio/icons/favicon-16.png">
+  <link rel="apple-touch-icon" href="/radio/icons/apple-touch-icon.png">
   <meta name="generator" content="${MARKER}">
   <meta name="robots" content="noindex, follow">
   <title>${esc(heading)} | Stashbox Radio</title>
