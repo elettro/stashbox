@@ -138,6 +138,19 @@
     return `${Math.round(seconds)}s`;
   }
 
+  // Mirrors nextVariation in radio-api/video-factory/routes.mjs, using the jobs loaded in Render History.
+  function nextVariation(songKey, ratio) {
+    const mode = els.durationMode.value;
+    const seconds = mode === 'full' ? null : Number(els.durationSeconds.value || 30);
+    const matches = state.jobs.filter(job =>
+      String(job.song_key) === String(songKey)
+      && job.aspect_ratio === ratio
+      && job.duration_mode === mode
+      && (mode === 'full' || Number(job.duration_seconds) === seconds)
+    );
+    return matches.reduce((max, job) => Math.max(max, Number(job.variation) || 1), 0) + 1;
+  }
+
   function previewFilename() {
     const song = selectedSong();
     const ratio = els.aspectRatio.value;
@@ -154,7 +167,7 @@
       duration: currentDurationLabel(),
       aspect: ratio.replace(':', 'x'),
       resolution: dimensions[ratio] || '1920x1080',
-      variation: '01',
+      variation: String(nextVariation(song.song_key, ratio)).padStart(2, '0'),
       date: new Date().toISOString().slice(0, 10),
       jobId: 'job-id'
     };
@@ -164,7 +177,19 @@
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/[-_]{2,}/g, '-')
       .replace(/^[-_.]+|[-_.]+$/g, '') || 'stashbox-video';
-    els.filenamePreview.textContent = rendered.toLowerCase().endsWith('.mp4') ? rendered : `${rendered}.mp4`;
+    // Must match buildOutputFilename in radio-api/video-factory/recipe.mjs: _srvf_mmddyy (Eastern) before .mp4.
+    const base = rendered.replace(/\.mp4$/i, '') || 'stashbox-video';
+    const stamped = /_srvf_\d{6}$/i.test(base) ? base : `${base}_srvf_${srvfDate()}`;
+    els.filenamePreview.textContent = `${stamped}.mp4`;
+  }
+
+  function srvfDate(date = new Date()) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: '2-digit', month: '2-digit', day: '2-digit' })
+        .formatToParts(date)
+        .map((part) => [part.type, part.value])
+    );
+    return `${parts.month}${parts.day}${parts.year}`;
   }
 
   function updateDurationControls() {
@@ -429,6 +454,7 @@
     }
     renderSummary();
     renderHistory();
+    previewFilename();
     schedulePolling();
   }
 

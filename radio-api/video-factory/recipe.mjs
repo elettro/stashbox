@@ -87,7 +87,24 @@ export function buildOutputFilename(template, context = {}) {
     .replace(/[-_]{2,}/g, '-')
     .replace(/^[-_.]+|[-_.]+$/g, '') || 'stashbox-video';
 
-  return normalized.toLowerCase().endsWith('.mp4') ? normalized : `${normalized}.mp4`;
+  const base = normalized.replace(/\.mp4$/i, '') || 'stashbox-video';
+  const suffix = `_srvf_${formatSrvfDate(context.render_date)}`;
+  const stamped = /_srvf_\d{6}$/i.test(base) ? base : `${base}${suffix}`;
+  return `${stamped}.mp4`;
+}
+
+export const SRVF_TIME_ZONE = 'America/New_York';
+
+// Render-date stamp used in every Video Factory filename: mmddyy in Eastern time.
+export function formatSrvfDate(date = new Date(), timeZone = SRVF_TIME_ZONE) {
+  const value = date instanceof Date ? date : new Date(date ?? Date.now());
+  const safe = Number.isNaN(value.getTime()) ? new Date() : value;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, year: '2-digit', month: '2-digit', day: '2-digit' })
+      .formatToParts(safe)
+      .map((part) => [part.type, part.value])
+  );
+  return `${parts.month}${parts.day}${parts.year}`;
 }
 
 export function buildInitialRenderRecipe(input = {}) {

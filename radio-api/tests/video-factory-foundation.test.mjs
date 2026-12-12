@@ -3,13 +3,15 @@ import { test } from 'node:test';
 import {
   buildInitialRenderRecipe,
   buildOutputFilename,
+  formatSrvfDate,
   getDimensionsForAspectRatio,
   normalizeDuration,
   sanitizeFilenameToken
 } from '../video-factory/recipe.mjs';
 import {
   canonicalSongFromContext,
-  getVideoFactoryRouteMatch
+  getVideoFactoryRouteMatch,
+  nextVariation
 } from '../video-factory/routes.mjs';
 
 test('Video Factory route matcher accepts only private admin routes', () => {
@@ -68,9 +70,20 @@ test('filename tokens create safe predictable mp4 names', () => {
       aspect_ratio: '9:16',
       width: 1080,
       height: 1920,
-      variation: 1
+      variation: 1,
+      render_date: new Date('2026-12-12T15:00:00Z')
     }
-  ), 'stashbox_space-jam_30s_9x16_v01.mp4');
+  ), 'stashbox_space-jam_30s_9x16_v01_srvf_121226.mp4');
+});
+
+test('filenames get an Eastern-time _srvf_mmddyy render date suffix', () => {
+  // 02:30 UTC on Jan 1 is still Dec 31 in New York.
+  assert.equal(formatSrvfDate(new Date('2027-01-01T02:30:00Z')), '123126');
+  assert.equal(formatSrvfDate(new Date('2027-01-01T06:00:00Z')), '010127');
+  const context = { artist: 'A', song_title: 'B', duration_mode: 'full', render_date: new Date('2026-12-12T15:00:00Z') };
+  assert.equal(buildOutputFilename('{artist}-{song}.mp4', context), 'a-b_srvf_121226.mp4');
+  assert.equal(buildOutputFilename('{artist}-{song}_srvf_010126', context), 'a-b_srvf_010126.mp4');
+  assert.match(buildOutputFilename('', { artist: 'A', song_title: 'B' }), /_srvf_\d{6}\.mp4$/);
 });
 
 test('initial recipe includes output, overlays, metadata, and an empty timeline', () => {
@@ -140,4 +153,19 @@ test('title overlays remain available as an explicit manual opt-in', () => {
   assert.equal(recipe.overlays.include_artist, true);
   assert.equal(recipe.overlays.include_song, true);
   assert.equal(recipe.overlays.include_album, true);
+});
+
+test('nextVariation counts up per song, aspect ratio and length', async () => {
+  const calls = [];
+  const client = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ next_variation: 3 }] }; } };
+  const next = await nextVariation(client, (name) => `vf.${name}`, {
+    song_key: 'space-jam', aspect_ratio: '16:9', duration_mode: 'full', duration_seconds: null
+  });
+  assert.equal(next, 3);
+  assert.match(calls[0].sql, /MAX\(variation\)/);
+  assert.match(calls[0].sql, /vf\.video_render_jobs/);
+  assert.deepEqual(calls[0].params, ['space-jam', '16:9', 'full', null]);
+
+  const empty = { query: async () => ({ rows: [] }) };
+  assert.equal(await nextVariation(empty, (n) => n, { song_key: 'x', aspect_ratio: '1:1', duration_mode: 'promo', duration_seconds: 30 }), 1);
 });
