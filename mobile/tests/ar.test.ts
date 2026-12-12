@@ -43,3 +43,12 @@ describe('AR shop links', () => {
     expect(songKeyFromLink('stashboxradio://shop/palm-trees')).toBe('');
   });
 });
+
+describe('AR lenses', () => {
+  it('opens the Jump Meter on ar.elettro.com and tells it it is in the app', async () => {
+    const { AR_LENSES, lensUrl } = await import('../src/lib/ar');
+    const jump = AR_LENSES.find((l) => l.id === 'jump-meter');
+    expect(jump?.url).toBe('https://ar.elettro.com/offthewall/jump?app=stashbox');
+    expect(lensUrl('https://ar.elettro.com/offthewall/jump?app=stashbox&units=m')).toBe('https://ar.elettro.com/offthewall/jump?app=stashbox&units=m');
+  });
+});

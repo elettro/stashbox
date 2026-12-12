@@ -22,3 +22,9 @@ export const MULTICAM_ENABLED = import.meta.env.VITE_MULTICAM === '1';
  * workflow's "Native AR" switch), so the web scanner stays the AR tab until Dean approves the native one.
  */
 export const ARKIT_ENABLED = import.meta.env.VITE_ARKIT === '1';
+
+/**
+ * AR lenses (AR_LENSES in lib/ar.ts: the Off The Wall Jump Meter) as cards in the AR tab. In builds that set
+ * VITE_AR_LENSES=1 (the TestFlight workflow's "AR lenses" switch, on by default there; off by default for Android).
+ */
+export const AR_LENSES_ENABLED = import.meta.env.VITE_AR_LENSES === '1';

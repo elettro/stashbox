@@ -13,6 +13,15 @@ export const ScanIcon = () => (
   </svg>
 );
 
+export const JumpIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="4.5" r="2" />
+    <path d="M7 8.5 12 10l5-1.5M12 10v4l-3 3.5M12 14l3 3.5" />
+    <path d="M5 21h14" />
+    <path d="M19.5 6v5M18 7.5l1.5-1.5 1.5 1.5" />
+  </svg>
+);
+
 export const DownloadIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />

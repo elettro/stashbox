@@ -11,6 +11,38 @@
  */
 export const AR_SCANNER_URL = 'https://ar.stashbox.com/stashbox/radio?app=stashbox';
 
+/**
+ * AR lenses: web pages on the AR host that open in the in-app browser, like the web scanner. They run in the phone's
+ * browser engine (camera + MediaPipe pose, no ARKit), so one page serves this app and ar.elettro.com, and a change to
+ * a lens needs no app update. Source: elettro/elettro-brand-os apps/ar-viewer/src/lens/. ?app=stashbox tells the lens
+ * it runs inside this app.
+ */
+export interface ARLens {
+  id: string;
+  title: string;
+  /** whose lens it is, shown above the title */
+  by: string;
+  blurb: string;
+  url: string;
+}
+
+export const AR_LENSES: ARLens[] = [
+  {
+    id: 'jump-meter',
+    title: 'Jump Meter',
+    by: 'Off The Wall',
+    blurb: 'Point at someone jumping. See how high they go and how long they hang in the air, live, then save the best jump as a slow-motion clip to share.',
+    url: lensUrl('https://ar.elettro.com/offthewall/jump')
+  }
+];
+
+/** The lens address with ?app=stashbox added (kept if it is already there). */
+export function lensUrl(address: string): string {
+  const url = new URL(address);
+  url.searchParams.set('app', 'stashbox');
+  return url.toString();
+}
+
 export const APP_SONG_LINK = 'stashboxradio://song/';
 export const APP_SHOP_LINK = 'stashboxradio://shop/';
 

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Browser } from '@capacitor/browser';
-import { AR_SCANNER_URL } from '../lib/ar';
+import { AR_LENSES, AR_SCANNER_URL } from '../lib/ar';
+import { AR_LENSES_ENABLED } from '../lib/config';
 import { NATIVE_AR } from '../lib/ar-native';
 import type { Song } from '../lib/catalog';
-import { ScanIcon } from '../components/Icons3';
+import { JumpIcon, ScanIcon } from '../components/Icons3';
 import { ARCamera } from './ARCamera';
 
 const STEPS = [
@@ -41,6 +42,25 @@ export function AR({ songs, portraits, onListen, onShop }: Props) {
       <p className="ar__note muted">
         Works with every AR cover from Stashbox, Elettro, SolarMeister and Neckermann Strom. Your camera stays on your phone. Nothing is recorded.
       </p>
+      {AR_LENSES_ENABLED && AR_LENSES.length > 0 && (
+        <section className="ar__lenses">
+          <h2 className="ar__lenses-title">Lenses</h2>
+          {AR_LENSES.map((lens) => (
+            <article key={lens.id} className="ar__lens">
+              <div className="ar__lens-icon"><JumpIcon /></div>
+              <div className="ar__lens-text">
+                <span className="ar__lens-by">{lens.by}</span>
+                <h3>{lens.title}</h3>
+                <p className="muted">{lens.blurb}</p>
+                <button className="cta ar__lens-open" onClick={() => void Browser.open({ url: lens.url, presentationStyle: 'fullscreen' })}>
+                  Open {lens.title}
+                </button>
+              </div>
+            </article>
+          ))}
+          <p className="ar__note muted">Height and hang time are estimates. The video stays on your phone until you share it.</p>
+        </section>
+      )}
       {camera && (
         <ARCamera
           songs={songs}

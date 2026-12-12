@@ -27,6 +27,10 @@ on:
         description: 'Include Multi-Cam ("Film the show"). It shows only while a show is ticked Public in the Stashbox app at os.elettro.com/multicam'
         type: boolean
         default: false
+      lenses:
+        description: 'AR lenses in the AR tab (Off The Wall Jump Meter, a web lens on ar.elettro.com)'
+        type: boolean
+        default: false
       notes:
         description: 'What changed (shown in the run summary)'
         type: string
@@ -91,6 +95,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
+          VITE_AR_LENSES: ${{ inputs.lenses && '1' || '' }}
         run: |
           npm ci
           npm test
@@ -196,6 +201,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
           MULTICAM: ${{ inputs.multicam }}
           TRACK: ${{ inputs.track }}
+          LENSES: ${{ inputs.lenses }}
         run: |
           {
             echo "### Stashbox Radio for Android ${VERSION_NAME} (${VERSION_CODE})"
@@ -203,6 +209,7 @@ jobs:
             echo "To try it on a phone now: download **${APK_NAME}** below on the phone and install it (allow installs from your browser when Android asks)."
             echo "- Multi-Cam: ${MULTICAM}"
             echo "- AR tab: web scanner (ar.stashbox.com); the native ARKit camera is iPhone only"
+            echo "- AR lenses (Jump Meter): ${LENSES}"
             if [ -n "$NOTES" ]; then echo "- Notes: ${NOTES}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
