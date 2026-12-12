@@ -138,6 +138,19 @@
     return `${Math.round(seconds)}s`;
   }
 
+  // Mirrors nextVariation in radio-api/video-factory/routes.mjs, using the jobs loaded in Render History.
+  function nextVariation(songKey, ratio) {
+    const mode = els.durationMode.value;
+    const seconds = mode === 'full' ? null : Number(els.durationSeconds.value || 30);
+    const matches = state.jobs.filter(job =>
+      String(job.song_key) === String(songKey)
+      && job.aspect_ratio === ratio
+      && job.duration_mode === mode
+      && (mode === 'full' || Number(job.duration_seconds) === seconds)
+    );
+    return matches.reduce((max, job) => Math.max(max, Number(job.variation) || 1), 0) + 1;
+  }
+
   function previewFilename() {
     const song = selectedSong();
     const ratio = els.aspectRatio.value;
@@ -154,7 +167,7 @@
       duration: currentDurationLabel(),
       aspect: ratio.replace(':', 'x'),
       resolution: dimensions[ratio] || '1920x1080',
-      variation: '01',
+      variation: String(nextVariation(song.song_key, ratio)).padStart(2, '0'),
       date: new Date().toISOString().slice(0, 10),
       jobId: 'job-id'
     };
@@ -441,6 +454,7 @@
     }
     renderSummary();
     renderHistory();
+    previewFilename();
     schedulePolling();
   }
 

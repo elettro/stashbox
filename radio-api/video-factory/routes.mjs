@@ -233,6 +233,20 @@ function buildJobResponse(row) {
   };
 }
 
+export async function nextVariation(client, qname, { song_key, aspect_ratio, duration_mode, duration_seconds }) {
+  const result = await client.query(
+    `SELECT COALESCE(MAX(variation), 0) + 1 AS next_variation
+     FROM ${qname('video_render_jobs')}
+     WHERE song_key = $1
+       AND aspect_ratio = $2
+       AND duration_mode = $3
+       AND duration_seconds IS NOT DISTINCT FROM $4::numeric`,
+    [song_key, aspect_ratio, duration_mode, duration_seconds ?? null]
+  );
+  const next = Number(result.rows?.[0]?.next_variation);
+  return Number.isInteger(next) && next > 0 ? next : 1;
+}
+
 export async function createVideoFactoryDraft(input, { client, qname }) {
   const normalized = normalizeCreateInput(input);
   if (normalized.error) return { statusCode: 400, body: { success: false, error: normalized.error } };
@@ -244,6 +258,14 @@ export async function createVideoFactoryDraft(input, { client, qname }) {
   if (!String(song.audio_url || '').trim()) {
     return { statusCode: 400, body: { success: false, error: 'The selected song does not have an audio_url.' } };
   }
+
+  // Auto-number re-renders: v01, v02, ... per song + length + aspect ratio (archived jobs count too).
+  payload.variation = await nextVariation(client, qname, {
+    song_key: song.song_key,
+    aspect_ratio: payload.aspect_ratio,
+    duration_mode: payload.duration_mode,
+    duration_seconds: payload.duration_seconds
+  });
 
   const batchId = crypto.randomUUID();
   const jobId = crypto.randomUUID();

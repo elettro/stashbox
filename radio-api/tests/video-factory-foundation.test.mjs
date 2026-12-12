@@ -10,7 +10,8 @@ import {
 } from '../video-factory/recipe.mjs';
 import {
   canonicalSongFromContext,
-  getVideoFactoryRouteMatch
+  getVideoFactoryRouteMatch,
+  nextVariation
 } from '../video-factory/routes.mjs';
 
 test('Video Factory route matcher accepts only private admin routes', () => {
@@ -152,4 +153,19 @@ test('title overlays remain available as an explicit manual opt-in', () => {
   assert.equal(recipe.overlays.include_artist, true);
   assert.equal(recipe.overlays.include_song, true);
   assert.equal(recipe.overlays.include_album, true);
+});
+
+test('nextVariation counts up per song, aspect ratio and length', async () => {
+  const calls = [];
+  const client = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ next_variation: 3 }] }; } };
+  const next = await nextVariation(client, (name) => `vf.${name}`, {
+    song_key: 'space-jam', aspect_ratio: '16:9', duration_mode: 'full', duration_seconds: null
+  });
+  assert.equal(next, 3);
+  assert.match(calls[0].sql, /MAX\(variation\)/);
+  assert.match(calls[0].sql, /vf\.video_render_jobs/);
+  assert.deepEqual(calls[0].params, ['space-jam', '16:9', 'full', null]);
+
+  const empty = { query: async () => ({ rows: [] }) };
+  assert.equal(await nextVariation(empty, (n) => n, { song_key: 'x', aspect_ratio: '1:1', duration_mode: 'promo', duration_seconds: 30 }), 1);
 });
