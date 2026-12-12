@@ -378,6 +378,16 @@ h1, h2, p { margin: 0; }
 .ar__steps li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
 .ar__steps span { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); font-size: 13px; font-weight: 700; }
 .ar__note { font-size: 13px; line-height: 1.4; }
+.ar__lenses { display: grid; gap: 12px; margin: 24px 0 20px; }
+.ar__lenses-title { font-size: 18px; margin: 4px 0 0; }
+.ar__lens { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(135deg, rgba(134,196,64,0.14), rgba(0,157,220,0.10)); }
+.ar__lens-icon { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: #86c440; color: #192368; }
+.ar__lens-icon svg { width: 30px; height: 30px; }
+.ar__lens-text { display: grid; gap: 4px; min-width: 0; }
+.ar__lens-by { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #86c440; }
+.ar__lens-text h3 { font-size: 18px; margin: 0; }
+.ar__lens-text p { margin: 0; font-size: 14px; line-height: 1.4; }
+.ar__lens-open { justify-self: start; margin-top: 8px; }
 
 /* Ad break (full screen, above everything, like the website's) */
 .ad-break {

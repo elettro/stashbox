@@ -26,6 +26,10 @@ on:
         description: 'Native AR camera (ARKit) in the AR tab instead of the web scanner'
         type: boolean
         default: false
+      lenses:
+        description: 'AR lenses in the AR tab (Off The Wall Jump Meter, a web lens on ar.elettro.com)'
+        type: boolean
+        default: true
       notes:
         description: 'What to test (shown in the run summary)'
         type: string
@@ -90,6 +94,7 @@ jobs:
         env:
           VITE_MULTICAM: ${{ inputs.multicam && '1' || '' }}
           VITE_ARKIT: ${{ inputs.arkit && '1' || '' }}
+          VITE_AR_LENSES: ${{ inputs.lenses && '1' || '' }}
         run: |
           npm ci
           npm test
@@ -210,6 +215,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
           MULTICAM: ${{ inputs.multicam }}
           ARKIT: ${{ inputs.arkit }}
+          LENSES: ${{ inputs.lenses }}
         run: |
           VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
           {
@@ -217,6 +223,7 @@ jobs:
             echo "It appears in TestFlight after Apple finishes processing (usually 5-30 minutes)."
             echo "- Multi-Cam: ${MULTICAM}"
             echo "- Native AR (ARKit): ${ARKIT}"
+            echo "- AR lenses (Jump Meter): ${LENSES}"
             if [ -n "$NOTES" ]; then echo "- What to test: ${NOTES}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
