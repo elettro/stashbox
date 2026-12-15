@@ -82,3 +82,25 @@
     font-size: 17px;
   }
 }
+
+/* Stashbox > Radio breadcrumb (Dean 2026-12-15), same pattern as the MultiCam header:
+   "Stashbox" goes to stashbox.com, a small dimmed ">", then "Radio" goes to the Radio home. */
+.v2-wordmark.v2-crumb {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.v2-crumb a {
+  color: inherit;
+  text-decoration: none;
+}
+.v2-crumb .v2-crumb-here { color: var(--v2-accent); }
+.v2-crumb .v2-crumb-sep {
+  display: inline-block;
+  margin: 0 .3em 0 .22em;
+  font-size: .62em;
+  color: var(--v2-text);
+  opacity: .45;
+  transform: translateY(-.04em);
+}
+.v2-crumb a:hover { filter: brightness(1.12); }

@@ -349,7 +349,7 @@
   }
 
   document.addEventListener('click', event => {
-    const logo = event.target.closest('#v2App .v2-wordmark, #v2App .v2-player-mark');
+    const logo = event.target.closest('#v2App .v2-crumb-here, #v2App .v2-player-mark');
     if (!logo) return;
     event.preventDefault();
     event.stopImmediatePropagation();
