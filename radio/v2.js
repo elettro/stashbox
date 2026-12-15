@@ -349,7 +349,7 @@
 
     app.innerHTML = `
       <header class="v2-header">
-        <a class="v2-wordmark" href="/radio/" aria-label="Stashbox Radio V2 home">STASH<span>BOX</span></a>
+        <nav class="v2-wordmark v2-crumb" aria-label="Breadcrumb"><a class="v2-crumb-home" href="https://stashbox.com/" aria-label="Stashbox home">STASH<span>BOX</span></a><span class="v2-crumb-sep" aria-hidden="true">&gt;</span><a class="v2-crumb-here" href="/radio/" aria-current="page" aria-label="Stashbox Radio home">RADIO</a></nav>
         <div class="v2-header-actions">
           <button type="button" class="v2-icon-button" data-open-search aria-label="Search">${icons.search}</button>
           <button type="button" class="v2-icon-button v2-notifications-trigger" aria-label="Notifications">${icons.bell}<span class="v2-notification-dot"></span><span class="v2-notification-count" hidden>0</span></button>
